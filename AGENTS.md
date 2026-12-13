@@ -1,5 +1,13 @@
 # CPT316 IoT monitoring
 
+## Official project scope
+
+We selected **Option 1 — Clean energy generation or energy usage monitoring** from the CPT316 Assignment 2 brief for Semester 1 2026/2027. Our project is an **IoT energy usage monitor** for two simulated rooms.
+
+The C++ simulator will publish power readings in watts over MQTT. Node-RED will validate and route the readings in JavaScript. Python will store and analyze them in SQLite. The dashboard will show current power (W), power history, estimated energy usage (kWh) over a selected period, and sustained high usage alerts. Calculate energy from power and elapsed time between timestamped readings.
+
+The current scaffold uses temperature readings. Its MQTT topics, API payloads, alert thresholds, dashboard labels and tests describe that prototype until the energy usage implementation is complete.
+
 The three assignment languages are C++, JavaScript in Node-RED, and Python. SQLite stores readings.
 
 | Owner | Area | Starter provided | Work to finish |
