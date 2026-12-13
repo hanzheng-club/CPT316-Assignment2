@@ -1,0 +1,107 @@
+"""Exercise the real broker, simulator, Node-RED flow and Python service."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import ExitStack
+from pathlib import Path
+from shutil import copyfile
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = "http://127.0.0.1:1880"
+
+
+def get(path):
+    with urlopen(BASE + path, timeout=2) as response:
+        return response.read()
+
+
+def history(room):
+    return json.loads(get("/api/history?room=" + room))
+
+
+def wait_for(check, seconds=30):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if check():
+                return
+        except (URLError, TimeoutError):
+            pass
+        time.sleep(0.25)
+    raise AssertionError("Timed out waiting for " + check.__name__)
+
+
+def dashboard_ready():
+    return b"Room temperature monitor" in get("/monitor")
+
+
+def backend_ready():
+    return history("room-a")["readings"] == []
+
+
+def both_rooms_report():
+    return all(history(room)["readings"] for room in ("room-a", "room-b"))
+
+
+def sustained_heat_detected():
+    heated = history("room-a")
+    return heated["alert"] and all(
+        reading["celsius"] > 30 for reading in heated["readings"][-3:]
+    )
+
+
+def heat_recovered():
+    heated = history("room-a")
+    return not heated["alert"] and heated["readings"][-1]["celsius"] <= 30
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def main():
+    with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+        work = Path(directory)
+        copyfile(ROOT / "backend/server.py", work / "server.py")
+        copyfile(ROOT / "node-red/flows.json", work / "flows.json")
+
+        def start(*command):
+            process = subprocess.Popen(command, cwd=work)
+            stack.callback(stop, process)
+
+        start("mosquitto", "-p", "1883")
+        start(sys.executable, str(work / "server.py"))
+        start(os.environ.get("NODE_RED", "node-red"), "--userDir", directory, "flows.json")
+        wait_for(dashboard_ready)
+        wait_for(backend_ready)
+        try:
+            history("missing")
+        except HTTPError as error:
+            assert error.code == 400
+        else:
+            raise AssertionError("Unknown room should return HTTP 400")
+
+        start(str(ROOT / "simulator/sensor"))
+        wait_for(both_rooms_report)
+        wait_for(sustained_heat_detected)
+        normal = history("room-b")
+        assert not normal["alert"] and all(
+            reading["celsius"] <= 30 for reading in normal["readings"]
+        )
+        wait_for(heat_recovered)
+        print("Smoke test passed")
+
+
+if __name__ == "__main__":
+    main()
