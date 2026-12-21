@@ -18,6 +18,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/node-red" node-red@4.1.2
       - name: Build simulator
         run: g++ -std=c++17 -Wall -Wextra simulator/main.cpp -o simulator/sensor
+      - name: Run backend tests
+        run: python3 -m unittest discover -s tests -p test_backend.py
       - name: Run end to end smoke test
         env:
           NODE_RED: ${{ runner.temp }}/node-red/node_modules/.bin/node-red
