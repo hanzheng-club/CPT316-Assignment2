@@ -28,7 +28,7 @@ The three assignment languages are C++, JavaScript in Node-RED, and Python. SQLi
 
 ## Dashboard progress tracker
 
-Angela owns the dashboard and integration demo. Chin Qian owns Node-RED routes, Elson owns Python endpoints and analysis, and Kzyer owns simulator data. Checked items are already present in the scaffold.
+Angela owns dashboard/index.html, dashboard/style.css, dashboard/app.js and the integration demo. Chin Qian owns node-red/flows.json and its routes for serving these files. Chin Qian owns Node-RED routes, Elson owns Python endpoints and analysis, and Kzyer owns simulator data. Checked items are already present in the scaffold.
 
 ### Data flow and existing endpoints
 

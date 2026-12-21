@@ -7,7 +7,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
-from shutil import copyfile
+from shutil import copyfile, copytree
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
@@ -75,6 +75,7 @@ def main():
         work = Path(directory)
         copyfile(ROOT / "backend/server.py", work / "server.py")
         copyfile(ROOT / "node-red/flows.json", work / "flows.json")
+        copytree(ROOT / "dashboard", work / "dashboard")
 
         def start(*command):
             process = subprocess.Popen(command, cwd=work)
@@ -84,6 +85,8 @@ def main():
         start(sys.executable, str(work / "server.py"))
         start(os.environ.get("NODE_RED", "node-red"), "--userDir", directory, "flows.json")
         wait_for(dashboard_ready)
+        assert b"refresh" in get("/monitor/app.js")
+        assert b"font-family" in get("/monitor/style.css")
         wait_for(backend_ready)
         try:
             history("missing")

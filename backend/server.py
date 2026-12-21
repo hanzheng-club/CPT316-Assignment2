@@ -72,4 +72,4 @@ if __name__ == "__main__":
             id INTEGER PRIMARY KEY, room TEXT NOT NULL,
             celsius REAL NOT NULL, recorded_at TEXT NOT NULL
         )""")
-    HTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    HTTPServer(("127.0.0.1", 8001), Handler).serve_forever()

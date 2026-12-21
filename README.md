@@ -20,4 +20,4 @@ The scaffold expects Mosquitto and its `mosquitto_pub` client, Node-RED, Python 
 4. With GCC on Windows, run `g++ -std=c++17 simulator/main.cpp -o simulator/sensor.exe` and then `./simulator/sensor.exe`. On Linux or macOS use `-o simulator/sensor` and run `./simulator/sensor`.
 5. Open [the monitor](http://localhost:1880/monitor). Select Room A to see a high temperature alert after three consecutive readings above 30 °C. Room B stays at a normal temperature.
 
-The dashboard polls for recent readings and shows a list. It is served by Node-RED using its built-in HTTP nodes. See [AGENTS.md](AGENTS.md) for the remaining work and ownership.
+The dashboard polls for recent readings and shows a list. Node-RED serves the files in dashboard/index.html, dashboard/style.css and dashboard/app.js using HTTP and file nodes. Run Node-RED from the project root so it can locate these files. See [AGENTS.md](AGENTS.md) for the remaining work and ownership.

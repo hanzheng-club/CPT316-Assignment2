@@ -5,6 +5,16 @@
     "label": "IoT monitoring"
   },
   {
+    "id": "69825fa607f23c30",
+    "type": "junction",
+    "z": "monitor",
+    "x": 180,
+    "y": 80,
+    "wires": [
+      []
+    ]
+  },
+  {
     "id": "broker",
     "type": "mqtt-broker",
     "name": "Local Mosquitto",
@@ -20,82 +30,87 @@
     "id": "mqtt",
     "type": "mqtt in",
     "z": "monitor",
-    "x": 150,
-    "y": 80,
-    "wires": [
-      [
-        "validate"
-      ]
-    ],
     "name": "Receive temperatures",
     "topic": "rooms/+/temperature",
     "qos": "0",
     "datatype": "utf8",
-    "broker": "broker"
+    "broker": "broker",
+    "inputs": 0,
+    "x": 150,
+    "y": 80,
+    "wires": [
+      [
+        "validate",
+        "e93e5f47db964a16"
+      ]
+    ]
   },
   {
     "id": "validate",
     "type": "function",
     "z": "monitor",
+    "name": "Validate reading",
+    "func": "try {\n    const {room, celsius} = JSON.parse(msg.payload);\n    if (!['room-a', 'room-b'].includes(room) || msg.topic !== 'rooms/' + room + '/temperature' ||\n        !Number.isFinite(celsius) || celsius < -80 || celsius > 100) {\n        throw new Error('Invalid reading');\n    }\n    msg.headers = {'Content-Type': 'application/json'};\n    msg.payload = JSON.stringify({room, celsius});\n    return msg;\n} catch {\n    node.warn('Dropped invalid temperature reading');\n    return null;\n}",
+    "outputs": 1,
     "x": 370,
     "y": 80,
     "wires": [
       [
         "save"
       ]
-    ],
-    "name": "Validate reading",
-    "outputs": 1,
-    "func": "try {\n    const {room, celsius} = JSON.parse(msg.payload);\n    if (!['room-a', 'room-b'].includes(room) || msg.topic !== 'rooms/' + room + '/temperature' ||\n        !Number.isFinite(celsius) || celsius < -80 || celsius > 100) {\n        throw new Error('Invalid reading');\n    }\n    msg.headers = {'Content-Type': 'application/json'};\n    msg.payload = JSON.stringify({room, celsius});\n    return msg;\n} catch {\n    node.warn('Dropped invalid temperature reading');\n    return null;\n}"
+    ]
   },
   {
     "id": "save",
     "type": "http request",
     "z": "monitor",
+    "name": "Save via Python",
+    "method": "POST",
+    "ret": "obj",
+    "url": "http://127.0.0.1:8001/readings",
     "x": 590,
     "y": 80,
     "wires": [
       [
         "saveStatus"
       ]
-    ],
-    "name": "Save via Python",
-    "method": "POST",
-    "ret": "obj",
-    "url": "http://127.0.0.1:8000/readings"
+    ]
   },
   {
     "id": "saveStatus",
     "type": "function",
     "z": "monitor",
+    "name": "Report save errors",
+    "func": "if (msg.statusCode !== 201) node.warn('Could not save reading: ' + msg.statusCode);\nreturn null;",
+    "outputs": 1,
     "x": 800,
     "y": 80,
     "wires": [
       []
-    ],
-    "name": "Report save errors",
-    "outputs": 1,
-    "func": "if (msg.statusCode !== 201) node.warn('Could not save reading: ' + msg.statusCode);\nreturn null;"
+    ]
   },
   {
     "id": "api",
     "type": "http in",
     "z": "monitor",
+    "name": "Dashboard history API",
+    "url": "/api/history",
+    "method": "get",
     "x": 150,
     "y": 150,
     "wires": [
       [
         "historyUrl"
       ]
-    ],
-    "name": "Dashboard history API",
-    "url": "/api/history",
-    "method": "get"
+    ]
   },
   {
     "id": "historyUrl",
     "type": "function",
     "z": "monitor",
+    "name": "Validate room query",
+    "func": "const room = msg.req.query.room;\nif (!['room-a', 'room-b'].includes(room)) {\n    msg.statusCode = 400;\n    msg.payload = {error: 'Unknown room'};\n    return [null, msg];\n}\nmsg.url = 'http://127.0.0.1:8001/history?room=' + encodeURIComponent(room);\nreturn [msg, null];",
+    "outputs": 2,
     "x": 380,
     "y": 150,
     "wires": [
@@ -105,98 +120,232 @@
       [
         "response"
       ]
-    ],
-    "name": "Validate room query",
-    "outputs": 2,
-    "func": "const room = msg.req.query.room;\nif (!['room-a', 'room-b'].includes(room)) {\n    msg.statusCode = 400;\n    msg.payload = {error: 'Unknown room'};\n    return [null, msg];\n}\nmsg.url = 'http://127.0.0.1:8000/history?room=' + encodeURIComponent(room);\nreturn [msg, null];"
+    ]
   },
   {
     "id": "history",
     "type": "http request",
     "z": "monitor",
+    "name": "Fetch history from Python",
+    "method": "GET",
+    "ret": "obj",
+    "url": "",
     "x": 600,
     "y": 150,
     "wires": [
       [
         "response"
       ]
-    ],
-    "name": "Fetch history from Python",
-    "method": "GET",
-    "ret": "obj",
-    "url": ""
+    ]
   },
   {
     "id": "page",
     "type": "http in",
     "z": "monitor",
+    "name": "Dashboard page",
+    "url": "/monitor",
+    "method": "get",
     "x": 150,
     "y": 230,
     "wires": [
       [
         "html"
       ]
-    ],
-    "name": "Dashboard page",
-    "url": "/monitor",
-    "method": "get"
+    ]
   },
   {
     "id": "html",
     "type": "function",
     "z": "monitor",
+    "name": "Set HTML content type",
+    "func": "msg.headers = {'Content-Type': 'text/html; charset=utf-8'};\nreturn msg;",
+    "outputs": 1,
     "x": 390,
     "y": 230,
     "wires": [
       [
-        "response"
+        "dashboard-file-html"
       ]
-    ],
-    "name": "Render dashboard",
-    "outputs": 1,
-    "func": "msg.headers = {'Content-Type': 'text/html; charset=utf-8'};\nmsg.payload = \"<!doctype html>\\n<html lang=\\\"en\\\"><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1\\\">\\n<title>Room temperature monitor</title>\\n<h1>Room temperature monitor</h1>\\n<label>Room <select id=\\\"room\\\"><option value=\\\"room-a\\\">Room A</option><option value=\\\"room-b\\\">Room B</option></select></label>\\n<p id=\\\"status\\\" role=\\\"status\\\">Loading readings…</p>\\n<h2>Recent readings</h2>\\n<ol id=\\\"history\\\"></ol>\\n<script>\\nconst room = document.querySelector('#room');\\nconst status = document.querySelector('#status');\\nconst historyList = document.querySelector('#history');\\nlet requestId = 0;\\nasync function refresh() {\\n  const id = ++requestId;\\n  try {\\n    const response = await fetch('/api/history?room=' + encodeURIComponent(room.value));\\n    if (!response.ok) throw new Error('History unavailable');\\n    const data = await response.json();\\n    if (id !== requestId) return;\\n    const latest = data.readings.at(-1);\\n    status.textContent = latest\\n      ? latest.celsius + ' °C — ' + (data.alert ? 'High temperature alert' : 'No active alert')\\n      : 'Waiting for the first reading.';\\n    historyList.replaceChildren(...data.readings.slice(-10).reverse().map(reading => {\\n      const row = document.createElement('li');\\n      row.textContent = new Date(reading.recorded_at).toLocaleTimeString() + ' — ' + reading.celsius + ' °C';\\n      return row;\\n    }));\\n  } catch {\\n    if (id !== requestId) return;\\n    status.textContent = 'Could not load readings.';\\n    historyList.replaceChildren();\\n  }\\n}\\nroom.addEventListener('change', refresh);\\nrefresh();\\nsetInterval(refresh, 2500);\\n</script></html>\";\nreturn msg;"
+    ]
   },
   {
     "id": "response",
     "type": "http response",
     "z": "monitor",
-    "x": 820,
-    "y": 190,
-    "wires": [],
     "name": "Reply to browser",
     "statusCode": "",
-    "headers": {}
+    "headers": {},
+    "x": 820,
+    "y": 190,
+    "wires": []
   },
   {
     "id": "catch",
     "type": "catch",
     "z": "monitor",
+    "name": "Catch history connection errors",
+    "scope": [
+      "history"
+    ],
+    "uncaught": false,
     "x": 170,
     "y": 300,
     "wires": [
       [
         "unavailable"
       ]
-    ],
-    "name": "Catch history connection errors",
-    "scope": [
-      "history"
-    ],
-    "uncaught": false
+    ]
   },
   {
     "id": "unavailable",
     "type": "function",
     "z": "monitor",
+    "name": "Return service unavailable",
+    "func": "msg.statusCode = 502;\nmsg.payload = {error: 'History service unavailable'};\nreturn msg;",
+    "outputs": 1,
     "x": 410,
     "y": 300,
     "wires": [
       [
         "response"
       ]
-    ],
-    "name": "Return service unavailable",
+    ]
+  },
+  {
+    "id": "e93e5f47db964a16",
+    "type": "debug",
+    "z": "monitor",
+    "name": "debug 1",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 440,
+    "y": 520,
+    "wires": []
+  },
+  {
+    "id": "dashboard-route-css",
+    "type": "http in",
+    "z": "monitor",
+    "name": "Dashboard css",
+    "url": "/monitor/style.css",
+    "method": "get",
+    "x": 150,
+    "y": 440,
+    "wires": [
+      [
+        "dashboard-header-css"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-header-css",
+    "type": "function",
+    "z": "monitor",
+    "name": "Set css content type",
+    "func": "msg.headers = {'Content-Type': 'text/css; charset=utf-8'};\nreturn msg;",
     "outputs": 1,
-    "func": "msg.statusCode = 502;\nmsg.payload = {error: 'History service unavailable'};\nreturn msg;"
+    "x": 380,
+    "y": 440,
+    "wires": [
+      [
+        "dashboard-file-css"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-file-css",
+    "type": "file in",
+    "z": "monitor",
+    "name": "dashboard/style.css",
+    "filename": "dashboard/style.css",
+    "filenameType": "str",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "x": 610,
+    "y": 440,
+    "wires": [
+      [
+        "response"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-route-js",
+    "type": "http in",
+    "z": "monitor",
+    "name": "Dashboard js",
+    "url": "/monitor/app.js",
+    "method": "get",
+    "x": 150,
+    "y": 510,
+    "wires": [
+      [
+        "dashboard-header-js"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-header-js",
+    "type": "function",
+    "z": "monitor",
+    "name": "Set js content type",
+    "func": "msg.headers = {'Content-Type': 'application/javascript; charset=utf-8'};\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 510,
+    "wires": [
+      [
+        "dashboard-file-js"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-file-js",
+    "type": "file in",
+    "z": "monitor",
+    "name": "dashboard/app.js",
+    "filename": "dashboard/app.js",
+    "filenameType": "str",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "x": 610,
+    "y": 510,
+    "wires": [
+      [
+        "response"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-file-html",
+    "type": "file in",
+    "z": "monitor",
+    "name": "dashboard/index.html",
+    "filename": "dashboard/index.html",
+    "filenameType": "str",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "x": 610,
+    "y": 230,
+    "wires": [
+      [
+        "response"
+      ]
+    ]
   }
 ]

@@ -1,0 +1,19 @@
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 52rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  color: #183038;
+}
+select {
+  font: inherit;
+  padding: 0.4rem;
+}
+#status {
+  padding: 1rem;
+  background: #e8f3ef;
+  border-radius: 0.5rem;
+}
+#history li {
+  padding: 0.25rem;
+}

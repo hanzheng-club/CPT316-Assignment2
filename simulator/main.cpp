@@ -2,7 +2,11 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <thread>
+#endif
 
 double temperature(int sample, bool heated_room) {
     if (heated_room && sample % 12 >= 3 && sample % 12 <= 7) {
@@ -27,6 +31,10 @@ int main() {
                 std::cerr << "Could not publish " << room << '\n';
             }
         }
+#ifdef _WIN32
+        Sleep(2000);
+#else
         std::this_thread::sleep_for(std::chrono::seconds(2));
+#endif
     }
 }
