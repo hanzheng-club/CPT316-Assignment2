@@ -50,7 +50,7 @@
     "type": "function",
     "z": "monitor",
     "name": "Validate reading",
-    "func": "try {\n    const {room, celsius} = JSON.parse(msg.payload);\n    if (!['room-a', 'room-b'].includes(room) || msg.topic !== 'rooms/' + room + '/temperature' ||\n        !Number.isFinite(celsius) || celsius < -80 || celsius > 100) {\n        throw new Error('Invalid reading');\n    }\n    msg.headers = {'Content-Type': 'application/json'};\n    msg.payload = JSON.stringify({room, celsius});\n    return msg;\n} catch {\n    node.warn('Dropped invalid temperature reading');\n    return null;\n}",
+    "func": "try {\n    const {room, celsius} = JSON.parse(msg.payload);\n    if (!['room-a', 'room-b'].includes(room) || msg.topic !== 'rooms/' + room + '/temperature' ||\n        !Number.isFinite(celsius) || celsius < -80 || celsius > 100) {\n        throw new Error('Invalid reading');\n    }\n    msg.headers = {'Content-Type': 'application/json'};\n    msg.payload = JSON.stringify({room, celsius});\n    node.status({fill: 'green', shape: 'dot', text: 'accepted ' + room});\n    return msg;\n} catch {\n    node.warn('Dropped invalid temperature reading');\n    node.status({fill: 'yellow', shape: 'ring', text: 'dropped invalid reading'});\n    return null;\n}",
     "outputs": 1,
     "x": 370,
     "y": 80,
@@ -81,7 +81,7 @@
     "type": "function",
     "z": "monitor",
     "name": "Report save errors",
-    "func": "if (msg.statusCode !== 201) node.warn('Could not save reading: ' + msg.statusCode);\nreturn null;",
+    "func": "const failing = context.get('failing') || false;\nif (msg.statusCode === 201) {\n    if (failing) node.warn('Saving readings has recovered');\n    context.set('failing', false);\n    flow.set('lastSavedAt', new Date().toISOString());\n    node.status({fill: 'green', shape: 'dot', text: 'saving'});\n} else {\n    const lost = (flow.get('lostReadings') || 0) + 1;\n    flow.set('lostReadings', lost);\n    if (!failing) node.warn('Could not save reading: ' + msg.statusCode);\n    context.set('failing', true);\n    node.status({fill: 'red', shape: 'ring', text: 'save failed, ' + lost + ' lost'});\n}\nreturn null;",
     "outputs": 1,
     "x": 800,
     "y": 80,
@@ -136,7 +136,8 @@
       [
         "response"
       ]
-    ]
+    ],
+    "senderr": true
   },
   {
     "id": "page",
@@ -342,6 +343,128 @@
     "allProps": false,
     "x": 610,
     "y": 230,
+    "wires": [
+      [
+        "response"
+      ]
+    ]
+  },
+  {
+    "id": "mqttWatch",
+    "type": "status",
+    "z": "monitor",
+    "name": "Watch MQTT connection",
+    "scope": [
+      "mqtt"
+    ],
+    "x": 160,
+    "y": 580,
+    "wires": [
+      [
+        "mqttState"
+      ]
+    ]
+  },
+  {
+    "id": "mqttState",
+    "type": "function",
+    "z": "monitor",
+    "name": "Remember MQTT state",
+    "func": "const connected = msg.status.fill === 'green';\nflow.set('mqttConnected', connected);\nnode.status({fill: connected ? 'green' : 'red', shape: 'dot', text: connected ? 'MQTT connected' : 'MQTT disconnected'});\nreturn null;",
+    "outputs": 1,
+    "x": 420,
+    "y": 580,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "probeTick",
+    "type": "inject",
+    "z": "monitor",
+    "name": "Every 5 seconds",
+    "props": [],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 150,
+    "y": 640,
+    "wires": [
+      [
+        "probe"
+      ]
+    ]
+  },
+  {
+    "id": "probe",
+    "type": "http request",
+    "z": "monitor",
+    "name": "Check Python",
+    "method": "GET",
+    "ret": "obj",
+    "url": "http://127.0.0.1:8001/history?room=room-a&minutes=1",
+    "x": 370,
+    "y": 640,
+    "wires": [
+      [
+        "probeState"
+      ]
+    ]
+  },
+  {
+    "id": "probeState",
+    "type": "function",
+    "z": "monitor",
+    "name": "Remember Python state",
+    "func": "const ok = msg.statusCode === 200;\nif (context.get('ok') !== ok) node.warn(ok ? 'Python service is up' : 'Python service is down');\ncontext.set('ok', ok);\nflow.set('backendOk', ok);\nnode.status({fill: ok ? 'green' : 'red', shape: 'dot', text: ok ? 'Python up' : 'Python down'});\nreturn null;",
+    "outputs": 1,
+    "x": 590,
+    "y": 640,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "probeCatch",
+    "type": "catch",
+    "z": "monitor",
+    "name": "Ignore probe errors",
+    "scope": [
+      "probe"
+    ],
+    "uncaught": false,
+    "x": 160,
+    "y": 700,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "statusApi",
+    "type": "http in",
+    "z": "monitor",
+    "name": "Service status API",
+    "url": "/api/status",
+    "method": "get",
+    "x": 150,
+    "y": 760,
+    "wires": [
+      [
+        "statusBody"
+      ]
+    ]
+  },
+  {
+    "id": "statusBody",
+    "type": "function",
+    "z": "monitor",
+    "name": "Build status reply",
+    "func": "msg.payload = {\n    mqtt: flow.get('mqttConnected') ? 'connected' : 'disconnected',\n    backend: flow.get('backendOk') ? 'up' : 'down',\n    lastSavedAt: flow.get('lastSavedAt') || null,\n    lostReadings: flow.get('lostReadings') || 0\n};\nreturn msg;",
+    "outputs": 1,
+    "x": 390,
+    "y": 760,
     "wires": [
       [
         "response"

@@ -35,3 +35,9 @@ The scaffold expects Mosquitto and its `mosquitto_pub` client, Node-RED, Python 
 5. Open [the monitor](http://localhost:1880/monitor). Select Room A to see a high temperature alert after three consecutive readings above 30 °C. Room B stays at a normal temperature.
 
 The dashboard polls for recent readings and shows a list. Node-RED serves the files in dashboard/index.html, dashboard/style.css and dashboard/app.js using HTTP and file nodes. Run Node-RED from the project root so it can locate these files. See [AGENTS.md](AGENTS.md) for the remaining work and ownership.
+
+## Connection status and recovery
+
+`GET http://localhost:1880/api/status` returns `mqtt` (`connected` or `disconnected`), `backend` (`up` or `down`), `lastSavedAt` and `lostReadings`. The same states appear under the nodes in the Node-RED editor.
+
+Node-RED reconnects to the broker by itself and checks Python every 5 seconds. While Python is down, `/api/history` returns HTTP 502 and incoming readings are counted as lost. They are not replayed, because Python timestamps a reading on arrival and late replays would distort the time series.

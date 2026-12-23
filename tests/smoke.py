@@ -60,6 +60,19 @@ def heat_recovered():
     return not heated["alert"] and heated["readings"][-1]["celsius"] <= 30
 
 
+def status():
+    return json.loads(get("/api/status"))
+
+
+def services_connected():
+    state = status()
+    return state["mqtt"] == "connected" and state["backend"] == "up"
+
+
+def outage_reported():
+    return status()["backend"] == "down"
+
+
 def stop(process):
     if process.poll() is None:
         process.terminate()
@@ -80,9 +93,10 @@ def main():
         def start(*command):
             process = subprocess.Popen(command, cwd=work)
             stack.callback(stop, process)
+            return process
 
         start("mosquitto", "-p", "1883")
-        start(sys.executable, str(work / "server.py"))
+        backend = start(sys.executable, str(work / "server.py"))
         start(os.environ.get("NODE_RED", "node-red"), "--userDir", directory, "flows.json")
         wait_for(dashboard_ready)
         assert b"refresh" in get("/monitor/app.js")
@@ -103,6 +117,18 @@ def main():
             reading["celsius"] <= 30 for reading in normal["readings"]
         )
         wait_for(heat_recovered)
+        wait_for(services_connected)
+        stop(backend)
+        wait_for(outage_reported)
+        try:
+            history("room-a")
+        except HTTPError as error:
+            assert error.code == 502
+        else:
+            raise AssertionError("History should return HTTP 502 while Python is down")
+        start(sys.executable, str(work / "server.py"))
+        wait_for(services_connected)
+        assert history("room-a")["readings"]
         print("Smoke test passed")
 
 
