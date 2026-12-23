@@ -2,17 +2,7 @@
   {
     "id": "monitor",
     "type": "tab",
-    "label": "IoT monitoring"
-  },
-  {
-    "id": "69825fa607f23c30",
-    "type": "junction",
-    "z": "monitor",
-    "x": 180,
-    "y": 80,
-    "wires": [
-      []
-    ]
+    "label": "Energy monitor"
   },
   {
     "id": "broker",
@@ -27,21 +17,37 @@
     "cleansession": true
   },
   {
+    "id": "pushServer",
+    "type": "websocket-listener",
+    "path": "/ws/readings",
+    "wholemsg": "false"
+  },
+  {
+    "id": "section1",
+    "type": "comment",
+    "z": "monitor",
+    "name": "Readings: MQTT to Python, then notify open dashboards",
+    "info": "",
+    "x": 280,
+    "y": 60,
+    "wires": []
+  },
+  {
     "id": "mqtt",
     "type": "mqtt in",
     "z": "monitor",
-    "name": "Receive temperatures",
-    "topic": "rooms/+/temperature",
+    "name": "Receive room readings",
+    "topic": "rooms/+/readings",
     "qos": "0",
     "datatype": "utf8",
     "broker": "broker",
     "inputs": 0,
-    "x": 150,
-    "y": 80,
+    "x": 160,
+    "y": 120,
     "wires": [
       [
         "validate",
-        "e93e5f47db964a16"
+        "rawReading"
       ]
     ]
   },
@@ -49,11 +55,11 @@
     "id": "validate",
     "type": "function",
     "z": "monitor",
-    "name": "Validate reading",
-    "func": "try {\n    const {room, celsius} = JSON.parse(msg.payload);\n    if (!['room-a', 'room-b'].includes(room) || msg.topic !== 'rooms/' + room + '/temperature' ||\n        !Number.isFinite(celsius) || celsius < -80 || celsius > 100) {\n        throw new Error('Invalid reading');\n    }\n    msg.headers = {'Content-Type': 'application/json'};\n    msg.payload = JSON.stringify({room, celsius});\n    return msg;\n} catch {\n    node.warn('Dropped invalid temperature reading');\n    return null;\n}",
+    "name": "Validate message",
+    "func": "// Accept only well-formed messages whose topic and room agree.\n// Python checks the device names, because it owns the device list.\ntry {\n    const {room, readings} = JSON.parse(msg.payload);\n    const values = Object.values(readings);\n    if (!['room-a', 'room-b'].includes(room) || msg.topic !== 'rooms/' + room + '/readings' ||\n        !values.length || !values.every(value => Number.isFinite(value) && value >= 0 && value <= 10000)) {\n        throw new Error('Invalid message');\n    }\n    msg.headers = {'Content-Type': 'application/json'};\n    msg.payload = JSON.stringify({room, readings});\n    node.status({fill: 'green', shape: 'dot', text: room + ': ' + values.length + ' devices'});\n    return msg;\n} catch {\n    node.warn('Dropped invalid message');\n    node.status({fill: 'yellow', shape: 'ring', text: 'dropped invalid message'});\n    return null;\n}",
     "outputs": 1,
-    "x": 370,
-    "y": 80,
+    "x": 430,
+    "y": 120,
     "wires": [
       [
         "save"
@@ -68,8 +74,8 @@
     "method": "POST",
     "ret": "obj",
     "url": "http://127.0.0.1:8001/readings",
-    "x": 590,
-    "y": 80,
+    "x": 700,
+    "y": 120,
     "wires": [
       [
         "saveStatus"
@@ -80,14 +86,54 @@
     "id": "saveStatus",
     "type": "function",
     "z": "monitor",
-    "name": "Report save errors",
-    "func": "if (msg.statusCode !== 201) node.warn('Could not save reading: ' + msg.statusCode);\nreturn null;",
+    "name": "Track saves",
+    "func": "// Saved readings continue to the open dashboards. Failed ones are counted as lost.\nconst failing = context.get('failing') || false;\nif (msg.statusCode === 201) {\n    if (failing) node.warn('Saving readings has recovered');\n    context.set('failing', false);\n    flow.set('lastSavedAt', new Date().toISOString());\n    node.status({fill: 'green', shape: 'dot', text: 'saving'});\n    return msg;\n}\nconst lost = (flow.get('lostReadings') || 0) + 1;\nflow.set('lostReadings', lost);\nif (!failing) node.warn('Could not save reading: ' + msg.statusCode);\ncontext.set('failing', true);\nnode.status({fill: 'red', shape: 'ring', text: 'save failed, ' + lost + ' lost'});\nreturn null;",
     "outputs": 1,
-    "x": 800,
-    "y": 80,
+    "x": 970,
+    "y": 120,
     "wires": [
-      []
+      [
+        "push"
+      ]
     ]
+  },
+  {
+    "id": "push",
+    "type": "websocket out",
+    "z": "monitor",
+    "name": "Notify dashboards",
+    "server": "pushServer",
+    "client": "",
+    "x": 1240,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "rawReading",
+    "type": "debug",
+    "z": "monitor",
+    "name": "Raw MQTT message",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 430,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "section2",
+    "type": "comment",
+    "z": "monitor",
+    "name": "History API: browser to Python and back",
+    "info": "",
+    "x": 232,
+    "y": 280,
+    "wires": []
   },
   {
     "id": "api",
@@ -96,8 +142,8 @@
     "name": "Dashboard history API",
     "url": "/api/history",
     "method": "get",
-    "x": 150,
-    "y": 150,
+    "x": 160,
+    "y": 340,
     "wires": [
       [
         "historyUrl"
@@ -108,11 +154,11 @@
     "id": "historyUrl",
     "type": "function",
     "z": "monitor",
-    "name": "Validate room query",
-    "func": "const room = msg.req.query.room;\nif (!['room-a', 'room-b'].includes(room)) {\n    msg.statusCode = 400;\n    msg.payload = {error: 'Unknown room'};\n    return [null, msg];\n}\nmsg.url = 'http://127.0.0.1:8001/history?room=' + encodeURIComponent(room);\nif (msg.req.query.minutes !== undefined) {\n    const minutes = msg.req.query.minutes;\n    if (typeof minutes !== 'string' || !/^[0-9]{1,5}$/.test(minutes) || Number(minutes) < 1 || Number(minutes) > 10080) {\n        msg.statusCode = 400;\n        msg.payload = {error: 'minutes must be an integer from 1 to 10080'};\n        return [null, msg];\n    }\n    msg.url += '&minutes=' + encodeURIComponent(minutes);\n}\nreturn [msg, null];",
+    "name": "Validate history query",
+    "func": "const room = msg.req.query.room;\nif (!['room-a', 'room-b'].includes(room)) {\n    msg.statusCode = 400;\n    msg.payload = {error: 'Unknown room'};\n    return [null, msg];\n}\nmsg.url = 'http://127.0.0.1:8001/history?room=' + encodeURIComponent(room);\nif (msg.req.query.minutes !== undefined) {\n    const minutes = msg.req.query.minutes;\n    if (typeof minutes !== 'string' || !/^[0-9]{1,4}$/.test(minutes) || Number(minutes) < 1 || Number(minutes) > 1440) {\n        msg.statusCode = 400;\n        msg.payload = {error: 'minutes must be an integer from 1 to 1440'};\n        return [null, msg];\n    }\n    msg.url += '&minutes=' + encodeURIComponent(minutes);\n}\nreturn [msg, null];",
     "outputs": 2,
-    "x": 380,
-    "y": 150,
+    "x": 430,
+    "y": 340,
     "wires": [
       [
         "history"
@@ -130,41 +176,12 @@
     "method": "GET",
     "ret": "obj",
     "url": "",
-    "x": 600,
-    "y": 150,
+    "x": 700,
+    "y": 340,
+    "senderr": true,
     "wires": [
       [
         "response"
-      ]
-    ]
-  },
-  {
-    "id": "page",
-    "type": "http in",
-    "z": "monitor",
-    "name": "Dashboard page",
-    "url": "/monitor",
-    "method": "get",
-    "x": 150,
-    "y": 230,
-    "wires": [
-      [
-        "html"
-      ]
-    ]
-  },
-  {
-    "id": "html",
-    "type": "function",
-    "z": "monitor",
-    "name": "Set HTML content type",
-    "func": "msg.headers = {'Content-Type': 'text/html; charset=utf-8'};\nreturn msg;",
-    "outputs": 1,
-    "x": 390,
-    "y": 230,
-    "wires": [
-      [
-        "dashboard-file-html"
       ]
     ]
   },
@@ -175,21 +192,21 @@
     "name": "Reply to browser",
     "statusCode": "",
     "headers": {},
-    "x": 820,
-    "y": 190,
+    "x": 1240,
+    "y": 340,
     "wires": []
   },
   {
     "id": "catch",
     "type": "catch",
     "z": "monitor",
-    "name": "Catch history connection errors",
+    "name": "Catch history errors",
     "scope": [
       "history"
     ],
     "uncaught": false,
-    "x": 170,
-    "y": 300,
+    "x": 430,
+    "y": 400,
     "wires": [
       [
         "unavailable"
@@ -203,8 +220,8 @@
     "name": "Return service unavailable",
     "func": "msg.statusCode = 502;\nmsg.payload = {error: 'History service unavailable'};\nreturn msg;",
     "outputs": 1,
-    "x": 410,
-    "y": 300,
+    "x": 700,
+    "y": 400,
     "wires": [
       [
         "response"
@@ -212,21 +229,207 @@
     ]
   },
   {
-    "id": "e93e5f47db964a16",
-    "type": "debug",
+    "id": "section3",
+    "type": "comment",
     "z": "monitor",
-    "name": "debug 1",
-    "active": true,
-    "tosidebar": true,
-    "console": false,
-    "tostatus": false,
-    "complete": "true",
-    "targetType": "full",
-    "statusVal": "",
-    "statusType": "auto",
-    "x": 440,
-    "y": 520,
+    "name": "Connection status: watch MQTT, check Python, report both",
+    "info": "",
+    "x": 290,
+    "y": 500,
     "wires": []
+  },
+  {
+    "id": "mqttWatch",
+    "type": "status",
+    "z": "monitor",
+    "name": "Watch MQTT connection",
+    "scope": [
+      "mqtt"
+    ],
+    "x": 160,
+    "y": 560,
+    "wires": [
+      [
+        "mqttState"
+      ]
+    ]
+  },
+  {
+    "id": "mqttState",
+    "type": "function",
+    "z": "monitor",
+    "name": "Remember MQTT state",
+    "func": "const connected = msg.status.fill === 'green';\nflow.set('mqttConnected', connected);\nnode.status({fill: connected ? 'green' : 'red', shape: 'dot', text: connected ? 'MQTT connected' : 'MQTT disconnected'});\nreturn null;",
+    "outputs": 1,
+    "x": 430,
+    "y": 560,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "probeTick",
+    "type": "inject",
+    "z": "monitor",
+    "name": "Every 5 seconds",
+    "props": [],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 160,
+    "y": 620,
+    "wires": [
+      [
+        "probe"
+      ]
+    ]
+  },
+  {
+    "id": "probe",
+    "type": "http request",
+    "z": "monitor",
+    "name": "Check Python",
+    "method": "GET",
+    "ret": "obj",
+    "url": "http://127.0.0.1:8001/history?room=room-a&minutes=1",
+    "x": 430,
+    "y": 620,
+    "wires": [
+      [
+        "probeState"
+      ]
+    ]
+  },
+  {
+    "id": "probeState",
+    "type": "function",
+    "z": "monitor",
+    "name": "Remember Python state",
+    "func": "const ok = msg.statusCode === 200;\nif (context.get('ok') !== ok) node.warn(ok ? 'Python service is up' : 'Python service is down');\ncontext.set('ok', ok);\nflow.set('backendOk', ok);\nnode.status({fill: ok ? 'green' : 'red', shape: 'dot', text: ok ? 'Python up' : 'Python down'});\nreturn null;",
+    "outputs": 1,
+    "x": 700,
+    "y": 620,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "probeCatch",
+    "type": "catch",
+    "z": "monitor",
+    "name": "Ignore probe errors",
+    "scope": [
+      "probe"
+    ],
+    "uncaught": false,
+    "x": 160,
+    "y": 680,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "statusApi",
+    "type": "http in",
+    "z": "monitor",
+    "name": "Service status API",
+    "url": "/api/status",
+    "method": "get",
+    "x": 160,
+    "y": 740,
+    "wires": [
+      [
+        "statusBody"
+      ]
+    ]
+  },
+  {
+    "id": "statusBody",
+    "type": "function",
+    "z": "monitor",
+    "name": "Build status reply",
+    "func": "msg.payload = {\n    mqtt: flow.get('mqttConnected') ? 'connected' : 'disconnected',\n    backend: flow.get('backendOk') ? 'up' : 'down',\n    lastSavedAt: flow.get('lastSavedAt') || null,\n    lostReadings: flow.get('lostReadings') || 0\n};\nreturn msg;",
+    "outputs": 1,
+    "x": 430,
+    "y": 740,
+    "wires": [
+      [
+        "responseStatus"
+      ]
+    ]
+  },
+  {
+    "id": "responseStatus",
+    "type": "http response",
+    "z": "monitor",
+    "name": "Reply to browser",
+    "statusCode": "",
+    "headers": {},
+    "x": 700,
+    "y": 740,
+    "wires": []
+  },
+  {
+    "id": "section4",
+    "type": "comment",
+    "z": "monitor",
+    "name": "Dashboard files",
+    "info": "",
+    "x": 151,
+    "y": 840,
+    "wires": []
+  },
+  {
+    "id": "page",
+    "type": "http in",
+    "z": "monitor",
+    "name": "Dashboard page",
+    "url": "/monitor",
+    "method": "get",
+    "x": 160,
+    "y": 900,
+    "wires": [
+      [
+        "html"
+      ]
+    ]
+  },
+  {
+    "id": "html",
+    "type": "function",
+    "z": "monitor",
+    "name": "Set HTML content type",
+    "func": "msg.headers = {'Content-Type': 'text/html; charset=utf-8'};\nreturn msg;",
+    "outputs": 1,
+    "x": 430,
+    "y": 900,
+    "wires": [
+      [
+        "dashboard-file-html"
+      ]
+    ]
+  },
+  {
+    "id": "dashboard-file-html",
+    "type": "file in",
+    "z": "monitor",
+    "name": "dashboard/index.html",
+    "filename": "dashboard/index.html",
+    "filenameType": "str",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "x": 700,
+    "y": 900,
+    "wires": [
+      [
+        "responseFile"
+      ]
+    ]
   },
   {
     "id": "dashboard-route-css",
@@ -235,8 +438,8 @@
     "name": "Dashboard css",
     "url": "/monitor/style.css",
     "method": "get",
-    "x": 150,
-    "y": 440,
+    "x": 160,
+    "y": 960,
     "wires": [
       [
         "dashboard-header-css"
@@ -250,8 +453,8 @@
     "name": "Set css content type",
     "func": "msg.headers = {'Content-Type': 'text/css; charset=utf-8'};\nreturn msg;",
     "outputs": 1,
-    "x": 380,
-    "y": 440,
+    "x": 430,
+    "y": 960,
     "wires": [
       [
         "dashboard-file-css"
@@ -270,13 +473,24 @@
     "sendError": false,
     "encoding": "none",
     "allProps": false,
-    "x": 610,
-    "y": 440,
+    "x": 700,
+    "y": 960,
     "wires": [
       [
-        "response"
+        "responseFile"
       ]
     ]
+  },
+  {
+    "id": "responseFile",
+    "type": "http response",
+    "z": "monitor",
+    "name": "Reply to browser",
+    "statusCode": "",
+    "headers": {},
+    "x": 970,
+    "y": 960,
+    "wires": []
   },
   {
     "id": "dashboard-route-js",
@@ -285,8 +499,8 @@
     "name": "Dashboard js",
     "url": "/monitor/app.js",
     "method": "get",
-    "x": 150,
-    "y": 510,
+    "x": 160,
+    "y": 1020,
     "wires": [
       [
         "dashboard-header-js"
@@ -300,8 +514,8 @@
     "name": "Set js content type",
     "func": "msg.headers = {'Content-Type': 'application/javascript; charset=utf-8'};\nreturn msg;",
     "outputs": 1,
-    "x": 380,
-    "y": 510,
+    "x": 430,
+    "y": 1020,
     "wires": [
       [
         "dashboard-file-js"
@@ -320,31 +534,11 @@
     "sendError": false,
     "encoding": "none",
     "allProps": false,
-    "x": 610,
-    "y": 510,
+    "x": 700,
+    "y": 1020,
     "wires": [
       [
-        "response"
-      ]
-    ]
-  },
-  {
-    "id": "dashboard-file-html",
-    "type": "file in",
-    "z": "monitor",
-    "name": "dashboard/index.html",
-    "filename": "dashboard/index.html",
-    "filenameType": "str",
-    "format": "utf8",
-    "chunk": false,
-    "sendError": false,
-    "encoding": "none",
-    "allProps": false,
-    "x": 610,
-    "y": 230,
-    "wires": [
-      [
-        "response"
+        "responseFile"
       ]
     ]
   }

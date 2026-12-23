@@ -2,5 +2,7 @@ __pycache__/
 *.sqlite3
 *.sqlite3-*
 *.exe
-/simulator/sensor
+node_modules/
 .env
+/node-red/*
+!/node-red/flows.json
