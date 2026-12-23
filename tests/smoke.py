@@ -108,7 +108,7 @@ def main():
         else:
             raise AssertionError("Unknown room should return HTTP 400")
 
-        start(str(ROOT / "simulator/sensor.exe"), "cycle", "1")
+        start(str(ROOT / "node_modules/.bin/sensor.exe"), "cycle", "1")
         wait_for(both_rooms_report)
         wait_for(high_usage_detected)
         normal = history("room-b")

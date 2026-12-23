@@ -2,11 +2,11 @@
   "name": "cpt316-energy-monitor",
   "private": true,
   "scripts": {
-    "build": "g++ -std=c++17 -Wall -Wextra simulator/main.cpp -o simulator/sensor.exe",
+    "build": "g++ -std=c++17 -Wall -Wextra simulator/main.cpp -o node_modules/.bin/sensor.exe",
     "mqtt": "mosquitto -p 1883",
     "backend": "python backend/server.py || python3 backend/server.py",
     "flow": "node-red --userDir ./node-red flows.json",
-    "sensor": "\"simulator/sensor.exe\"",
+    "sensor": "sensor.exe",
     "predev": "npm run build",
     "dev": "concurrently --passthrough-arguments npm:mqtt npm:backend npm:flow \"npm run sensor -- {@}\" --names mqtt,backend,flow,sensor --",
     "test": "python -m unittest discover -s tests -p test_backend.py || python3 -m unittest discover -s tests -p test_backend.py"
