@@ -43,7 +43,7 @@ jobs:
         run: |
           npm run dev -- high 1 > dev.log 2>&1 &
           for _ in $(seq 60); do
-            if curl -sf 'http://127.0.0.1:1880/api/history?room=room-a' | grep -q '"alert":true'; then
+            if curl -sf 'http://127.0.0.1:1880/api/history?room=room-a' | grep -q '"kind":"High usage"'; then
               curl -sf http://127.0.0.1:1880/monitor | grep '<title>'
               curl -sf http://127.0.0.1:1880/api/status
               echo; cat dev.log

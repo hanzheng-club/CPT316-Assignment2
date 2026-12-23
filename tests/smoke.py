@@ -47,16 +47,24 @@ def both_rooms_report():
     return all(history(room)["readings"] for room in ("room-a", "room-b"))
 
 
+def ongoing(room, kind):
+    return any(alert["kind"] == kind and not alert["ended_at"] for alert in history(room)["alerts"])
+
+
 def high_usage_detected():
-    high = history("room-a")
-    return high["alert"] and all(
-        reading["watts"] > 1500 for reading in high["readings"][-3:]
-    )
+    return ongoing("room-a", "High usage")
 
 
 def usage_recovered():
-    high = history("room-a")
-    return not high["alert"] and high["readings"][-1]["watts"] <= 1500
+    return not ongoing("room-a", "High usage")
+
+
+def left_on_detected():
+    return ongoing("room-b", "Left on")
+
+
+def people_returned():
+    return not ongoing("room-b", "Left on")
 
 
 def status():
@@ -110,15 +118,16 @@ def main():
 
         start(str(ROOT / "node_modules/.bin/sensor.exe"), "cycle", "1")
         wait_for(both_rooms_report)
+        wait_for(left_on_detected)
         wait_for(high_usage_detected)
-        normal = history("room-b")
-        assert not normal["alert"] and all(
-            reading["watts"] <= 1500 for reading in normal["readings"]
-        )
         wait_for(usage_recovered)
-        high = history("room-a")
-        assert high["energy_kwh"] > normal["energy_kwh"] > 0
-        assert high["alerts"][-1]["ended_at"]
+        wait_for(people_returned)
+        room_a, room_b = history("room-a"), history("room-b")
+        assert room_a["energy_kwh"] > room_b["energy_kwh"] > 0
+        assert room_a["cost"] > room_b["cost"] > 0
+        # Room A switches everything off when it empties, and Room B never overloads.
+        assert {alert["kind"] for alert in room_a["alerts"]} == {"High usage"}
+        assert {alert["kind"] for alert in room_b["alerts"]} == {"Left on"}
         wait_for(services_connected)
         stop(backend)
         wait_for(outage_reported)

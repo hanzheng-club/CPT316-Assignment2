@@ -28,7 +28,11 @@
         <p class="power">–</p>
         <dl>
           <div><dt>Energy</dt><dd data-field="energy">–</dd></div>
+          <div><dt>Cost</dt><dd data-field="cost">–</dd></div>
           <div><dt>Alerts</dt><dd data-field="alerts">–</dd></div>
+          <div><dt>Rooms occupied</dt><dd data-field="occupied">–</dd></div>
+          <div><dt>Appliances on</dt><dd data-field="on">–</dd></div>
+          <div><dt>Lost readings</dt><dd data-field="lost">–</dd></div>
         </dl>
       </article>
       <article id="room-a">
@@ -36,8 +40,11 @@
         <p class="power">–</p>
         <dl>
           <div><dt>Energy</dt><dd data-field="energy">–</dd></div>
+          <div><dt>Cost</dt><dd data-field="cost">–</dd></div>
+          <div><dt>Tariff</dt><dd data-field="tariff">–</dd></div>
           <div><dt>Average</dt><dd data-field="average">–</dd></div>
           <div><dt>Peak</dt><dd data-field="peak">–</dd></div>
+          <div><dt>Occupancy</dt><dd data-field="occupied">–</dd></div>
         </dl>
       </article>
       <article id="room-b">
@@ -45,8 +52,11 @@
         <p class="power">–</p>
         <dl>
           <div><dt>Energy</dt><dd data-field="energy">–</dd></div>
+          <div><dt>Cost</dt><dd data-field="cost">–</dd></div>
+          <div><dt>Tariff</dt><dd data-field="tariff">–</dd></div>
           <div><dt>Average</dt><dd data-field="average">–</dd></div>
           <div><dt>Peak</dt><dd data-field="peak">–</dd></div>
+          <div><dt>Occupancy</dt><dd data-field="occupied">–</dd></div>
         </dl>
       </article>
     </section>
@@ -61,18 +71,33 @@
       </div>
     </section>
 
+    <section class="panel">
+      <h2>Occupancy
+        <span class="legend"><i class="block a"></i><i class="block b"></i>Occupied <i class="block empty"></i>Empty <i class="block left-on"></i>Left on</span>
+      </h2>
+      <svg id="occupancy" role="img" aria-label="When each room was occupied, empty, or empty with appliances left on"></svg>
+    </section>
+
+    <section class="panel">
+      <h2>Appliances</h2>
+      <table id="appliances">
+        <thead><tr><th>Appliance</th><th>Room</th><th class="number">Now</th><th></th><th class="number">Energy</th><th class="number">Cost</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
     <div class="tables">
       <section class="panel">
         <h2>Alerts</h2>
         <table>
-          <thead><tr><th>Room</th><th>Started</th><th>Duration</th><th class="number">Peak</th></tr></thead>
+          <thead><tr><th>Room</th><th>Type</th><th>Started</th><th>Duration</th><th class="number">Peak</th></tr></thead>
           <tbody id="alerts"></tbody>
         </table>
       </section>
       <section class="panel">
         <h2>Recent readings</h2>
         <table>
-          <thead><tr><th>Room</th><th>Time</th><th class="number">Power</th></tr></thead>
+          <thead><tr><th>Room</th><th>Time</th><th>Occupancy</th><th class="number">Power</th></tr></thead>
           <tbody id="readings"></tbody>
         </table>
       </section>

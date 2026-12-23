@@ -1,87 +1,129 @@
 import io
 import json
-from contextlib import closing
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
 import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend import server
 
 
+def room_a(watts, occupied=1):
+    """A complete Room A message whose total is the given watts."""
+    return {'a-aircon': watts, 'a-kettle': 0, 'a-projector': 0, 'a-lights': 0, 'a-motion': occupied}
+
+
+def room_b(watts, occupied=1):
+    return {'b-computers': watts, 'b-fridge': 0, 'b-lights': 0, 'b-fan': 0, 'b-motion': occupied}
+
+
 class BackendTests(unittest.TestCase):
     def setUp(self):
-        self.db = sqlite3.connect(':memory:')
+        self.db = server.connect(':memory:')
         self.addCleanup(self.db.close)
         server.initialize(self.db)
-        self.now = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+        # Monday 14 December 2026, 11:00 in Malaysia, which is off-peak.
+        self.now = datetime(2026, 12, 14, 3, tzinfo=timezone.utc)
 
-    def add(self, value, seconds=0, room='room-a'):
-        self.db.execute('INSERT INTO power_readings(room,watts,recorded_at) VALUES (?,?,?)',
-                        (room, value, (self.now + timedelta(seconds=seconds)).isoformat(timespec='microseconds')))
+    def add(self, watts, seconds=0, occupied=1):
+        server.save_readings(self.db, 'room-a', room_a(watts, occupied), self.now + timedelta(seconds=seconds))
+
+    def history(self, room='room-a', minutes=15, seconds=0):
+        return server.get_history(self.db, room, minutes, self.now + timedelta(seconds=seconds))
 
     def test_range_boundaries_order_and_rooms(self):
-        self.add(20, -901)
-        self.add(22, -1)
-        self.add(21, -900)
-        self.add(23, 0)
-        self.add(24, 1)
-        self.add(99, 0, 'room-b')
-        result = server.get_history(self.db, 'room-a', 15, now=self.now)
-        self.assertEqual([r['watts'] for r in result['readings']], [21, 22, 23])
+        for watts, seconds in ((20, -901), (21, -900), (22, -1), (23, 0), (24, 1)):
+            self.add(watts, seconds)
+        server.save_readings(self.db, 'room-b', room_b(99), self.now)
+        self.assertEqual([r['watts'] for r in self.history()['readings']], [21, 22, 23])
+        self.assertEqual([r['watts'] for r in self.history('room-b')['readings']], [99])
+        self.assertIsNone(self.history('missing'))
 
-    def test_default_limit(self):
-        for i in range(65):
-            self.add(20, i)
-        rows = server.get_history(self.db, 'room-a')['readings']
-        self.assertEqual(len(rows), 60)
-        self.assertLess(rows[0]['recorded_at'], rows[-1]['recorded_at'])
-
-    def test_alert_activation_recovery_and_equality(self):
-        for i in range(2):
-            self.add(2000, i)
-        self.assertFalse(server.get_history(self.db, 'room-a')['alert'])
-        self.add(2000, 2)
-        self.assertTrue(server.get_history(self.db, 'room-a')['alert'])
-        self.assertFalse(server.get_history(self.db, 'room-b')['alert'])
-        result = server.get_history(self.db, 'room-a', 15, now=self.now + timedelta(days=1))
-        self.assertEqual(result['readings'], [])
-        self.assertTrue(result['alert'])
-        self.add(1500, 3)
-        self.assertFalse(server.get_history(self.db, 'room-a')['alert'])
+    def test_room_total_and_appliances(self):
+        values = {'a-aircon': 800, 'a-kettle': 1500, 'a-projector': 280, 'a-lights': 120, 'a-motion': 1}
+        for seconds in (0, 10):
+            server.save_readings(self.db, 'room-a', values, self.now + timedelta(seconds=seconds))
+        result = self.history(seconds=10)
+        self.assertEqual([(r['watts'], r['occupied']) for r in result['readings']], [(2700, True)] * 2)
+        self.assertEqual({a['name']: a['watts'] for a in result['appliances']},
+                         {'Air conditioner': 800, 'Kettle': 1500, 'Projector': 280, 'Lights': 120})
+        self.assertAlmostEqual(result['energy_kwh'], 2700 * 10 / 3_600_000)
+        kettle = next(a for a in result['appliances'] if a['name'] == 'Kettle')
+        self.assertAlmostEqual(kettle['energy_kwh'], 1500 * 10 / 3_600_000)
 
     def test_energy_average_and_peak(self):
         self.add(1000, 0)
         self.add(2000, 10)   # 1500 W average for 10 s = 15000 J
         self.add(2000, 100)  # 90 s outage adds nothing
         self.add(1000, 110)  # 15000 J
-        result = server.get_history(self.db, 'room-a')
+        result = self.history(seconds=110)
         self.assertAlmostEqual(result['energy_kwh'], 30000 / 3_600_000)
+        self.assertAlmostEqual(result['cost'], 30000 / 3_600_000 * 0.2443)
         self.assertEqual(result['average_watts'], 1500)
         self.assertEqual(result['peak_watts'], 2000)
-        empty = server.get_history(self.db, 'room-b')
-        self.assertEqual((empty['energy_kwh'], empty['average_watts'], empty['peak_watts']), (0, None, None))
+        empty = self.history('room-b')
+        self.assertEqual((empty['energy_kwh'], empty['cost'], empty['average_watts'], empty['peak_watts']),
+                         (0, 0, None, None))
 
-    def test_alert_log(self):
-        for i, watts in enumerate([2000, 2000, 500, 1900, 2000, 1800, 2100, 500, 1600, 1600, 1600]):
+    def test_tariff_rates(self):
+        general, time_of_use = self.db.execute('SELECT * FROM tariffs ORDER BY id').fetchall()
+        for day, hour, rate in ((14, 13, 0.2443), (14, 14, 0.2852), (14, 21, 0.2852), (14, 22, 0.2443),
+                                (19, 15, 0.2443)):  # The 19th is a Saturday.
+            time = datetime(2026, 12, day, hour, tzinfo=server.MALAYSIA).astimezone(timezone.utc)
+            with self.subTest(day=day, hour=hour):
+                self.assertEqual(server.rate_at(time_of_use, time), rate)
+                self.assertEqual(server.rate_at(general, time), 0.2703)
+
+    def test_high_usage_alerts(self):
+        for i, watts in enumerate([2000, 2000, 1500, 1900, 2000, 1800, 2100, 500, 1600, 1600, 1600]):
             self.add(watts, i)
-        rows = server.get_history(self.db, 'room-a')
-        times = [r['recorded_at'] for r in rows['readings']]
-        self.assertEqual(rows['alerts'], [
-            {'started_at': times[5], 'ended_at': times[7], 'peak_watts': 2100},
-            {'started_at': times[10], 'ended_at': None, 'peak_watts': 1600},
+        times = [r['recorded_at'] for r in self.history(seconds=10)['readings']]
+        self.assertEqual(self.history(seconds=10)['alerts'], [
+            {'kind': 'High usage', 'started_at': times[5], 'ended_at': times[7], 'peak_watts': 2100},
+            {'kind': 'High usage', 'started_at': times[10], 'ended_at': None, 'peak_watts': 1600},
         ])
+        self.assertEqual(self.history('room-b')['alerts'], [])
+
+    def test_left_on_alert(self):
+        for i in range(3):
+            self.add(400, i, occupied=1)
+        self.assertEqual(self.history(seconds=2)['alerts'], [])
+        for i in range(3, 6):
+            self.add(400, i, occupied=0)
+        self.assertEqual([(a['kind'], a['ended_at']) for a in self.history(seconds=5)['alerts']], [('Left on', None)])
+        self.add(50, 6, occupied=0)  # Switched off, although the room is still empty.
+        self.assertIsNotNone(self.history(seconds=6)['alerts'][0]['ended_at'])
+
+    def test_outage_ends_alert_and_restarts_count(self):
+        for seconds in (0, 1, 2, 100, 101):
+            self.add(2000, seconds)
+        alerts = self.history(seconds=101)['alerts']
+        self.assertEqual([a['ended_at'] for a in alerts], [server.to_text(self.now + timedelta(seconds=2))])
+        self.add(2000, 102)
+        self.assertEqual(len(self.history(seconds=102)['alerts']), 2)
+
+    def test_alert_period(self):
+        for seconds in (0, 1, 2):
+            self.add(2000, seconds)
+        self.add(500, 3)
+        self.assertEqual(len(self.history(seconds=3 + 900)['alerts']), 1)
+        self.assertEqual(self.history(seconds=4 + 900)['alerts'], [])
 
     def test_custom_threshold(self):
+        server.initialize(self.db, 2000)
         for i in range(3):
             self.add(2000, i)
-        result = server.get_history(self.db, 'room-a', threshold=2000)
-        self.assertFalse(result['alert'])
-        self.assertEqual(result['threshold'], 2000)
+        self.assertEqual(self.history(seconds=2)['alerts'], [])
+        self.assertEqual(self.history()['threshold'], 2000)
+
+    def test_foreign_keys(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO readings (device_id, value, recorded_at) VALUES ('missing', 1, '')")
 
     def test_configuration(self):
         with patch.dict('os.environ', {}, clear=True):
@@ -94,25 +136,29 @@ class BackendTests(unittest.TestCase):
                     server.load_threshold()
 
     def test_minutes_validation(self):
-        self.assertIsNone(server.parse_minutes({}))
+        self.assertEqual(server.parse_minutes({}), 15)
         self.assertEqual(server.parse_minutes({'minutes': ['60']}), 60)
-        for values in ([''], ['0'], ['-1'], ['1.5'], ['abc'], ['10081'], ['9'*5000], ['15', '60']):
+        for values in ([''], ['0'], ['-1'], ['1.5'], ['abc'], ['1441'], ['9'*5000], ['15', '60']):
             with self.subTest(values=values):
                 with self.assertRaises(ValueError):
                     server.parse_minutes({'minutes': values})
 
     def test_post_validation_and_persistence(self):
         # Exercise the actual HTTP handler without binding a network socket.
+        def message(readings, room='room-a'):
+            return json.dumps({'room': room, 'readings': readings}).encode()
+
+        invalid = [b'bad', b'\xff', b'{}', b'[]', b'null', message([]), message({}), message(None)]
+        invalid += [message(room_a(value)) for value in ('34', True, None, -1, 10001, float('nan'), float('inf'))]
+        invalid += [message(room_a(24, occupied)) for occupied in (2, 0.5, True)]
+        invalid += [message(room_a(24), 'missing'), message(room_a(24), 'room-b'), message(room_a(24), ['room-a']),
+                    message({'a-aircon': 24}), message({**room_a(24), 'b-fan': 1})]
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / 'test.sqlite3'
-            with closing(sqlite3.connect(database)) as db:
+            with closing(server.connect(database)) as db, db:
                 server.initialize(db)
-            invalid = [b'bad', b'\xff', b'{}', b'[]', b'null']
-            for value in ('34', True, None, -1, 10001, float('nan'), float('inf')):
-                invalid.append(json.dumps({'room': 'room-a', 'watts': value}).encode())
-            invalid.append(b'{"room":"missing","watts":24}')
             with patch.object(server, 'DATABASE', database):
-                for body in invalid + [b'{"room":"room-a","watts":24}']:
+                for body in invalid + [message(room_a(24))]:
                     handler = object.__new__(server.Handler)
                     handler.path = '/readings'
                     handler.headers = {'Content-Length': str(len(body))}
@@ -120,9 +166,11 @@ class BackendTests(unittest.TestCase):
                     responses = []
                     handler.respond = lambda code, result: responses.append(code)
                     handler.do_POST()
-                    self.assertEqual(responses, [400] if body in invalid else [201])
-            with closing(sqlite3.connect(database)) as db:
-                self.assertEqual(db.execute('SELECT room,watts FROM power_readings').fetchall(), [('room-a', 24)])
+                    with self.subTest(body=body):
+                        self.assertEqual(responses, [400] if body in invalid else [201])
+            with closing(server.connect(database)) as db:
+                rows = db.execute('SELECT device_id, value FROM readings').fetchall()
+                self.assertEqual(dict(map(tuple, rows)), room_a(24))
 
 
 if __name__ == '__main__':
