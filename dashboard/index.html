@@ -1,10 +1,82 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/monitor/style.css">
-<title>Room temperature monitor</title>
-<h1>Room temperature monitor</h1>
-<label>Room <select id="room"><option value="room-a">Room A</option><option value="room-b">Room B</option></select></label>
-<p id="status" role="status">Loading readings…</p>
-<h2>Recent readings</h2>
-<ol id="history"></ol>
-<script src="/monitor/app.js" defer></script></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Energy Monitor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/monitor/style.css">
+  <script src="/monitor/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Energy Monitor</h1>
+    <span id="connection" class="state" role="status">Connecting</span>
+    <label>Period
+      <select id="period">
+        <option value="5">5 minutes</option>
+        <option value="15">15 minutes</option>
+        <option value="60">1 hour</option>
+      </select>
+    </label>
+  </header>
+
+  <main>
+    <section class="cards">
+      <article id="total">
+        <h2>Total</h2>
+        <p class="power">–</p>
+        <dl>
+          <div><dt>Energy</dt><dd data-field="energy">–</dd></div>
+          <div><dt>Alerts</dt><dd data-field="alerts">–</dd></div>
+        </dl>
+      </article>
+      <article id="room-a">
+        <h2><i class="key a"></i>Room A <span class="state" role="status"></span></h2>
+        <p class="power">–</p>
+        <dl>
+          <div><dt>Energy</dt><dd data-field="energy">–</dd></div>
+          <div><dt>Average</dt><dd data-field="average">–</dd></div>
+          <div><dt>Peak</dt><dd data-field="peak">–</dd></div>
+        </dl>
+      </article>
+      <article id="room-b">
+        <h2><i class="key b"></i>Room B <span class="state" role="status"></span></h2>
+        <p class="power">–</p>
+        <dl>
+          <div><dt>Energy</dt><dd data-field="energy">–</dd></div>
+          <div><dt>Average</dt><dd data-field="average">–</dd></div>
+          <div><dt>Peak</dt><dd data-field="peak">–</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section class="panel">
+      <h2>Power (W)
+        <span class="legend"><i class="key a"></i>Room A <i class="key b"></i>Room B</span>
+      </h2>
+      <div id="plot">
+        <svg id="chart" role="img" aria-label="Power history for both rooms"></svg>
+        <div id="tooltip" hidden></div>
+      </div>
+    </section>
+
+    <div class="tables">
+      <section class="panel">
+        <h2>Alerts</h2>
+        <table>
+          <thead><tr><th>Room</th><th>Started</th><th>Duration</th><th class="number">Peak</th></tr></thead>
+          <tbody id="alerts"></tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h2>Recent readings</h2>
+        <table>
+          <thead><tr><th>Room</th><th>Time</th><th class="number">Power</th></tr></thead>
+          <tbody id="readings"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

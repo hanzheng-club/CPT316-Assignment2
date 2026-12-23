@@ -21,7 +21,7 @@ class BackendTests(unittest.TestCase):
         self.now = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
 
     def add(self, value, seconds=0, room='room-a'):
-        self.db.execute('INSERT INTO readings(room,celsius,recorded_at) VALUES (?,?,?)',
+        self.db.execute('INSERT INTO power_readings(room,watts,recorded_at) VALUES (?,?,?)',
                         (room, value, (self.now + timedelta(seconds=seconds)).isoformat(timespec='microseconds')))
 
     def test_range_boundaries_order_and_rooms(self):
@@ -32,7 +32,7 @@ class BackendTests(unittest.TestCase):
         self.add(24, 1)
         self.add(99, 0, 'room-b')
         result = server.get_history(self.db, 'room-a', 15, now=self.now)
-        self.assertEqual([r['celsius'] for r in result['readings']], [21, 22, 23])
+        self.assertEqual([r['watts'] for r in result['readings']], [21, 22, 23])
 
     def test_default_limit(self):
         for i in range(65):
@@ -43,30 +43,52 @@ class BackendTests(unittest.TestCase):
 
     def test_alert_activation_recovery_and_equality(self):
         for i in range(2):
-            self.add(34, i)
+            self.add(2000, i)
         self.assertFalse(server.get_history(self.db, 'room-a')['alert'])
-        self.add(34, 2)
+        self.add(2000, 2)
         self.assertTrue(server.get_history(self.db, 'room-a')['alert'])
         self.assertFalse(server.get_history(self.db, 'room-b')['alert'])
         result = server.get_history(self.db, 'room-a', 15, now=self.now + timedelta(days=1))
         self.assertEqual(result['readings'], [])
         self.assertTrue(result['alert'])
-        self.add(30, 3)
+        self.add(1500, 3)
         self.assertFalse(server.get_history(self.db, 'room-a')['alert'])
+
+    def test_energy_average_and_peak(self):
+        self.add(1000, 0)
+        self.add(2000, 10)   # 1500 W average for 10 s = 15000 J
+        self.add(2000, 100)  # 90 s outage adds nothing
+        self.add(1000, 110)  # 15000 J
+        result = server.get_history(self.db, 'room-a')
+        self.assertAlmostEqual(result['energy_kwh'], 30000 / 3_600_000)
+        self.assertEqual(result['average_watts'], 1500)
+        self.assertEqual(result['peak_watts'], 2000)
+        empty = server.get_history(self.db, 'room-b')
+        self.assertEqual((empty['energy_kwh'], empty['average_watts'], empty['peak_watts']), (0, None, None))
+
+    def test_alert_log(self):
+        for i, watts in enumerate([2000, 2000, 500, 1900, 2000, 1800, 2100, 500, 1600, 1600, 1600]):
+            self.add(watts, i)
+        rows = server.get_history(self.db, 'room-a')
+        times = [r['recorded_at'] for r in rows['readings']]
+        self.assertEqual(rows['alerts'], [
+            {'started_at': times[5], 'ended_at': times[7], 'peak_watts': 2100},
+            {'started_at': times[10], 'ended_at': None, 'peak_watts': 1600},
+        ])
 
     def test_custom_threshold(self):
         for i in range(3):
-            self.add(34, i)
-        result = server.get_history(self.db, 'room-a', threshold=35)
+            self.add(2000, i)
+        result = server.get_history(self.db, 'room-a', threshold=2000)
         self.assertFalse(result['alert'])
-        self.assertEqual(result['threshold'], 35)
+        self.assertEqual(result['threshold'], 2000)
 
     def test_configuration(self):
         with patch.dict('os.environ', {}, clear=True):
-            self.assertEqual(server.load_threshold(), 30)
-        with patch.dict('os.environ', {'ALERT_THRESHOLD': '32.5'}):
-            self.assertEqual(server.load_threshold(), 32.5)
-        for value in ('bad', 'nan', 'inf', '101', ''):
+            self.assertEqual(server.load_threshold(), 1500)
+        with patch.dict('os.environ', {'ALERT_THRESHOLD': '1200.5'}):
+            self.assertEqual(server.load_threshold(), 1200.5)
+        for value in ('bad', 'nan', 'inf', '0', '10001', ''):
             with self.subTest(value=value), patch.dict('os.environ', {'ALERT_THRESHOLD': value}):
                 with self.assertRaises(ValueError):
                     server.load_threshold()
@@ -86,11 +108,11 @@ class BackendTests(unittest.TestCase):
             with closing(sqlite3.connect(database)) as db:
                 server.initialize(db)
             invalid = [b'bad', b'\xff', b'{}', b'[]', b'null']
-            for value in ('34', True, None, -81, 101, float('nan'), float('inf')):
-                invalid.append(json.dumps({'room': 'room-a', 'celsius': value}).encode())
-            invalid.append(b'{"room":"missing","celsius":24}')
+            for value in ('34', True, None, -1, 10001, float('nan'), float('inf')):
+                invalid.append(json.dumps({'room': 'room-a', 'watts': value}).encode())
+            invalid.append(b'{"room":"missing","watts":24}')
             with patch.object(server, 'DATABASE', database):
-                for body in invalid + [b'{"room":"room-a","celsius":24}']:
+                for body in invalid + [b'{"room":"room-a","watts":24}']:
                     handler = object.__new__(server.Handler)
                     handler.path = '/readings'
                     handler.headers = {'Content-Length': str(len(body))}
@@ -100,7 +122,7 @@ class BackendTests(unittest.TestCase):
                     handler.do_POST()
                     self.assertEqual(responses, [400] if body in invalid else [201])
             with closing(sqlite3.connect(database)) as db:
-                self.assertEqual(db.execute('SELECT room,celsius FROM readings').fetchall(), [('room-a', 24)])
+                self.assertEqual(db.execute('SELECT room,watts FROM power_readings').fetchall(), [('room-a', 24)])
 
 
 if __name__ == '__main__':

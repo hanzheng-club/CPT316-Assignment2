@@ -1,4 +1,7 @@
-"""Start the local monitor; press Ctrl+C to stop its services."""
+"""Start the local monitor; press Ctrl+C to stop its services.
+
+Arguments go to the simulator, for example: python3 run.py high 1
+"""
 import json
 import os
 from pathlib import Path
@@ -83,7 +86,7 @@ def main():
         ready('Python backend', lambda: port_open(8001))
         start('Node-RED', [node_red, '--userDir', str(ROOT / 'node-red'), 'flows.json'], env)
         ready('dashboard history API', history_ready)
-        start('simulator', [str(binary)], env)
+        start('simulator', [str(binary), *sys.argv[1:]], env)
         print('\nDashboard: http://localhost:1880/monitor\nPress Ctrl+C to stop everything.\n', flush=True)
         while True:
             check_children()

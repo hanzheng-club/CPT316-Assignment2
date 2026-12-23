@@ -37,7 +37,7 @@ def wait_for(check, seconds=30):
 
 
 def dashboard_ready():
-    return b"Room temperature monitor" in get("/monitor")
+    return b"Energy Monitor" in get("/monitor")
 
 
 def backend_ready():
@@ -48,16 +48,16 @@ def both_rooms_report():
     return all(history(room)["readings"] for room in ("room-a", "room-b"))
 
 
-def sustained_heat_detected():
-    heated = history("room-a")
-    return heated["alert"] and all(
-        reading["celsius"] > 30 for reading in heated["readings"][-3:]
+def high_usage_detected():
+    high = history("room-a")
+    return high["alert"] and all(
+        reading["watts"] > 1500 for reading in high["readings"][-3:]
     )
 
 
-def heat_recovered():
-    heated = history("room-a")
-    return not heated["alert"] and heated["readings"][-1]["celsius"] <= 30
+def usage_recovered():
+    high = history("room-a")
+    return not high["alert"] and high["readings"][-1]["watts"] <= 1500
 
 
 def status():
@@ -100,7 +100,7 @@ def main():
         start(os.environ.get("NODE_RED", "node-red"), "--userDir", directory, "flows.json")
         wait_for(dashboard_ready)
         assert b"refresh" in get("/monitor/app.js")
-        assert b"font-family" in get("/monitor/style.css")
+        assert b"--room-a" in get("/monitor/style.css")
         wait_for(backend_ready)
         try:
             history("missing")
@@ -109,14 +109,17 @@ def main():
         else:
             raise AssertionError("Unknown room should return HTTP 400")
 
-        start(str(ROOT / "simulator/sensor"))
+        start(str(ROOT / "simulator/sensor"), "cycle", "1")
         wait_for(both_rooms_report)
-        wait_for(sustained_heat_detected)
+        wait_for(high_usage_detected)
         normal = history("room-b")
         assert not normal["alert"] and all(
-            reading["celsius"] <= 30 for reading in normal["readings"]
+            reading["watts"] <= 1500 for reading in normal["readings"]
         )
-        wait_for(heat_recovered)
+        wait_for(usage_recovered)
+        high = history("room-a")
+        assert high["energy_kwh"] > normal["energy_kwh"] > 0
+        assert high["alerts"][-1]["ended_at"]
         wait_for(services_connected)
         stop(backend)
         wait_for(outage_reported)

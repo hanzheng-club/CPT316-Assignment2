@@ -4,3 +4,5 @@ __pycache__/
 *.exe
 /simulator/sensor
 .env
+/node-red/*
+!/node-red/flows.json
