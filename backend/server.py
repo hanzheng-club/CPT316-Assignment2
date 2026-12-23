@@ -226,7 +226,7 @@ def get_history(db, room_id, minutes=DEFAULT_MINUTES, now=None):
     for device_id, recorded_at, value in db.execute(
         """SELECT r.device_id, r.recorded_at, r.value FROM devices d JOIN readings r ON r.device_id = d.id
            WHERE d.room_id = ? AND d.kind = 'appliance' AND r.recorded_at BETWEEN ? AND ?
-           ORDER BY r.device_id, r.recorded_at""", (room_id, to_text(start), to_text(now))
+           ORDER BY r.recorded_at""", (room_id, to_text(start), to_text(now))
     ):
         series[device_id].append((datetime.fromisoformat(recorded_at), value))
 
