@@ -31,7 +31,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px 24px; display: grid; gap
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .tables { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 article, .panel { padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
-article h2, .panel h2 { display: flex; align-items: center; }
+article h2, .panel h2 { display: flex; flex-wrap: wrap; align-items: center; }
 article h2 .state, .legend { margin-left: auto; font-weight: 400; }
 .power { margin: 8px 0 12px; font-size: 34px; font-weight: 600; line-height: 1.1; }
 dl { display: flex; gap: 28px; margin: 0; }
@@ -42,7 +42,8 @@ dd { margin: 0; }
 .key.a { background: var(--room-a); }
 .key.b { background: var(--room-b); }
 .legend { display: flex; align-items: center; }
-.legend .b { margin-left: 16px; }
+.key.limit { width: 16px; height: 0; border-top: 2px dashed var(--muted); }
+.legend .b, .legend .limit { margin-left: 16px; }
 
 /* The dot repeats what the text says, so colour never carries the state alone. */
 .state { color: var(--muted); }

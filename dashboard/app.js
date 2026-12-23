@@ -133,7 +133,7 @@ function drawChart() {
     add('text', { x: x(time), y: bottom + 18, 'text-anchor': 'middle' }, clock(time).slice(0, 5));
   }
   add('line', { class: 'threshold', x1: margin.left, x2: right, y1: y(threshold), y2: y(threshold) });
-  add('text', { x: margin.left + 6, y: y(threshold) - 6 }, 'Alert threshold ' + watts(threshold));
+  $('#threshold').textContent = 'Alert threshold ' + watts(threshold);
 
   for (const room of rooms) {
     let path = '';
