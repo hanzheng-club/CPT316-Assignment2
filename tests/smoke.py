@@ -1,6 +1,5 @@
 """Exercise the real broker, simulator, Node-RED flow and Python service."""
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -97,7 +96,7 @@ def main():
 
         start("mosquitto", "-p", "1883")
         backend = start(sys.executable, str(work / "server.py"))
-        start(os.environ.get("NODE_RED", "node-red"), "--userDir", directory, "flows.json")
+        start(str(ROOT / "node_modules/.bin/node-red"), "--userDir", directory, "flows.json")
         wait_for(dashboard_ready)
         assert b"refresh" in get("/monitor/app.js")
         assert b"--room-a" in get("/monitor/style.css")
@@ -109,7 +108,7 @@ def main():
         else:
             raise AssertionError("Unknown room should return HTTP 400")
 
-        start(str(ROOT / "simulator/sensor"), "cycle", "1")
+        start(str(ROOT / "simulator/sensor.exe"), "cycle", "1")
         wait_for(both_rooms_report)
         wait_for(high_usage_detected)
         normal = history("room-b")

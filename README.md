@@ -18,35 +18,27 @@ Browser dashboard ⇄ HTTP and WebSocket ⇄ Node-RED → HTTP → Python
 | [backend/server.py](backend/server.py) | Python and SQL | Procedural, declarative (SQL) | Stores readings and calculates energy, average, peak and alerts |
 | [dashboard/](dashboard) | HTML, CSS, JavaScript | Declarative, event-driven | Displays the data |
 
-## Run on Windows
+## Run
 
-Install Mosquitto, Node.js, Python 3 and GCC. Add `C:\Program Files\mosquitto` to PATH. Open four PowerShell terminals in this folder and run one command in each, in this order:
+Works on Windows, macOS and Linux.
 
-```powershell
-mosquitto -p 1883
-```
-
-```powershell
-python backend/server.py
-```
-
-```powershell
-npx.cmd --yes --package node-red@4.1.2 node-red --userDir ./node-red flows.json
-```
-
-```powershell
-g++ -std=c++17 simulator/main.cpp -o simulator/sensor.exe; .\simulator\sensor.exe
-```
-
-## Run on macOS or Linux
-
-With Mosquitto, Node-RED, Python 3 and a C++ compiler installed:
+1. Install [Node.js](https://nodejs.org), [Python 3](https://www.python.org), [Mosquitto](https://mosquitto.org/download/) and a C++ compiler (`g++`; on Windows, MinGW-w64).
+2. On Windows, add `C:\Program Files\mosquitto` to PATH, then reopen the terminal.
+3. In this folder, install Node-RED and the launcher once:
 
 ```bash
-python3 run.py
+npm install
 ```
 
-This starts all four parts and stops them on Ctrl+C. Ports 1883, 8001 and 1880 must be free.
+4. Start everything. Ctrl+C stops it.
+
+```bash
+npm run dev
+```
+
+Ports 1883, 8001 and 1880 must be free. On Windows, Mosquitto may already run as a service. The `mqtt` line then reports that port 1883 is in use, but everything else works with the service.
+
+To stop and restart one part during a demo, run each in its own terminal instead: `npm run mqtt`, `npm run backend`, `npm run flow`, and `npm run build` followed by `npm run sensor`.
 
 ## Open
 
@@ -55,7 +47,7 @@ This starts all four parts and stops them on Ctrl+C. Ports 1883, 8001 and 1880 m
 
 ## Demo scenarios
 
-The simulator takes a scenario and an interval in seconds (1 to 5, default 2): `sensor [cycle|normal|high] [interval]`. `run.py` accepts the same arguments, for example `python3 run.py high 1`.
+Add a scenario (`cycle`, `normal` or `high`) and an interval in seconds (1 to 5, default 2) after `--`, for example `npm run dev -- high 1` or `npm run sensor -- high 1`. In PowerShell, quote the dashes: `npm run dev '--' high 1`.
 
 | To show | Do this |
 | --- | --- |
@@ -91,7 +83,7 @@ Python timestamps readings in UTC when they arrive. Readings sent while Python i
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -p test_backend.py
+npm test
 ```
 
-`tests/smoke.py` runs the whole system end to end, including a backend outage. GitHub Actions runs both on every push.
+`tests/smoke.py` runs the whole system end to end, including a backend outage, on macOS or Linux after `npm run build`. GitHub Actions runs both on every push, and checks `npm run dev` on Windows and Linux.

@@ -1,26 +1,53 @@
-name: Scaffold smoke test
+name: Tests
 on: [push, pull_request]
 
 jobs:
-  smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install runtimes
+          cache: npm
+      - name: Install Mosquitto on Linux
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y mosquitto mosquitto-clients
           sudo systemctl stop mosquitto
-          npm install --prefix "$RUNNER_TEMP/node-red" node-red@4.1.2
-      - name: Build simulator
-        run: g++ -std=c++17 -Wall -Wextra simulator/main.cpp -o simulator/sensor
-      - name: Run backend tests
-        run: python3 -m unittest discover -s tests -p test_backend.py
-      - name: Run end to end smoke test
-        env:
-          NODE_RED: ${{ runner.temp }}/node-red/node_modules/.bin/node-red
-        run: python3 tests/smoke.py
+      - name: Install Mosquitto on Windows
+        if: runner.os == 'Windows'
+        run: |
+          choco install mosquitto -y --no-progress
+          echo 'C:\Program Files\mosquitto' >> "$GITHUB_PATH"
+      - run: npm ci
+      - name: Backend tests
+        run: npm test
+      - name: End to end smoke test
+        if: runner.os == 'Linux'
+        run: |
+          npm run build
+          python3 tests/smoke.py
+      - name: Start with npm run dev and wait for an alert
+        run: |
+          npm run dev -- high 1 > dev.log 2>&1 &
+          for _ in $(seq 60); do
+            if curl -sf 'http://127.0.0.1:1880/api/history?room=room-a' | grep -q '"alert":true'; then
+              curl -sf http://127.0.0.1:1880/monitor | grep '<title>'
+              curl -sf http://127.0.0.1:1880/api/status
+              echo; cat dev.log
+              exit 0
+            fi
+            sleep 1
+          done
+          cat dev.log
+          exit 1
