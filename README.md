@@ -2,7 +2,7 @@
 
 CPT316 Assignment 2, Semester 1 2026/2027, **Option 1: Clean energy generation or energy usage monitoring**.
 
-Two simulated rooms report the power of every appliance and whether anyone is there. The dashboard shows live power (W), power history, occupancy, energy (kWh) and cost (RM) per appliance, and alerts for high usage and for appliances left on in an empty room.
+Two simulated rooms report the power of every appliance and whether anyone is there. The dashboard shows live power (W), power history, occupancy, energy (kWh) and cost (RM) per appliance, and alerts for high usage and for appliances left on in an empty room. The high usage limit of each room can be changed on the dashboard.
 
 ## Architecture
 
@@ -179,6 +179,7 @@ Add a scenario (`cycle`, `normal`, `high` or `empty`) and an interval in seconds
 | Normal use | Run `normal` |
 | Continuous high usage alert | Run `high` |
 | Continuous left on alert | Run `empty` |
+| Changing the alert threshold | Run `normal` and set Room A to 800 W on the dashboard. "High usage" starts within about 20 seconds. Set it back to 1500 W and the alert ends at the next reading. |
 | Simulator outage | Stop the simulator. After 10 seconds both rooms show "No recent data". |
 | Backend outage | Stop Python. The dashboard shows "Backend offline" and recovers after a restart. |
 | Broker outage | Stop Mosquitto. The dashboard shows "MQTT offline". Node-RED and the simulator reconnect after a restart. |
@@ -187,7 +188,7 @@ Add a scenario (`cycle`, `normal`, `high` or `empty`) and an interval in seconds
 
 - **Energy** uses the trapezoidal rule for each appliance: average power of two neighbouring readings × seconds between them, summed and divided by 3,600,000 to give kWh. Gaps over 15 seconds are treated as outages and add nothing.
 - **Cost** is the energy between two readings × the rate at that time. Room A uses the TNB Time of Use tariff (RM 0.2852 per kWh from 2 pm to 10 pm on weekdays, otherwise RM 0.2443) and Room B the General tariff (RM 0.2703). These are the [TNB domestic](https://www.tnb.com.my/residential/pricing-tariffs) energy charges from July 2025 for up to 1,500 kWh a month. Capacity, network and retail charges are left out, and public holidays count as normal days.
-- **High usage** alert: three consecutive readings of a room above 1500 W. Set the `ALERT_THRESHOLD` environment variable before starting Python to change the limit.
+- **High usage** alert: three consecutive readings of a room above its alert threshold, 1500 W by default. Change it for each room under **Alert threshold** on the dashboard. The new limit applies from the next reading and is kept after a restart. The `ALERT_THRESHOLD` environment variable only sets the starting limit when the database is first created.
 - **Left on** alert: three consecutive readings of an empty room above its `empty_watts` (100 W in Room A, 200 W in Room B, where the fridge always runs).
 - Both alerts end at the next normal reading, or at the last reading before an outage.
 
@@ -202,9 +203,10 @@ MQTT topic `rooms/<room>/readings`, with room `room-a` or `room-b`. A message mu
 | Endpoint | Served by | Purpose |
 | --- | --- | --- |
 | `GET /api/history?room=room-a&minutes=15` | Node-RED, port 1880 | Room total and occupancy at each reading, energy and cost per appliance, average, peak and alerts. `minutes` is 1 to 1440, default 15. |
+| `POST /api/threshold` | Node-RED, port 1880 | Changes the high usage limit of one room, for example `{"room": "room-a", "watts": 800}`. `watts` is above 0 and up to 10000. |
 | `GET /api/status` | Node-RED, port 1880 | MQTT and backend state, last save time and lost message count |
 | `ws://localhost:1880/ws/readings` | Node-RED, port 1880 | One message per saved room message |
-| `POST /readings`, `GET /history` | Python, port 8001 | Used by Node-RED only |
+| `POST /readings`, `POST /threshold`, `GET /history` | Python, port 8001 | Used by Node-RED only |
 
 Python timestamps readings in UTC when they arrive. Readings sent while Python is down are counted as lost and not replayed, because late timestamps would distort the energy estimate.
 
