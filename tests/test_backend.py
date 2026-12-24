@@ -115,7 +115,8 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(self.history(seconds=4 + 900)['alerts'], [])
 
     def test_custom_threshold(self):
-        server.initialize(self.db, 2000)
+        server.set_threshold(self.db, 'room-a', 2000)
+        server.initialize(self.db)  # A restart must keep the saved value.
         for i in range(3):
             self.add(2000, i)
         self.assertEqual(self.history(seconds=2)['alerts'], [])
