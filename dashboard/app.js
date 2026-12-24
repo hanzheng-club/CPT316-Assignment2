@@ -89,8 +89,9 @@ function render() {
     occupied: live.filter(room => room.readings.at(-1).occupied).length + ' of ' + rooms.length,
     on: running.length + ' of ' + appliances.length,
   });
-  fillTable($('#alerts'), 'No alerts', 5, alerts.slice(0, 8).map(alert =>
-    [alert.room.name, alert.kind, clock(alert.started_at), duration(alert), watts(alert.peak_watts)]));
+  fillTable($('#alerts'), 'No alerts', 6, alerts.slice(0, 8).map(alert =>
+    [alert.room.name, alert.kind, clock(alert.started_at), duration(alert),
+      watts(alert.limit_watts), watts(alert.peak_watts)]), 2);
   fillTable($('#readings'), 'No readings', 4, readings.slice(0, 8).map(reading =>
     [reading.room.name, clock(reading.recorded_at), occupancy(reading), watts(reading.watts)]));
   drawAppliances(appliances);
@@ -124,13 +125,13 @@ function duration(alert) {
   return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min ' + seconds % 60 + ' s';
 }
 
-function fillTable(body, emptyText, columns, rows) {
+function fillTable(body, emptyText, columns, rows, numbers = 1) { // Numbers are the last columns.
   body.replaceChildren(...(rows.length ? rows : [[emptyText]]).map(cells => {
     const row = document.createElement('tr');
     cells.forEach((text, i) => {
       const cell = row.insertCell();
       cell.textContent = text;
-      if (i === columns - 1) cell.className = 'number';
+      if (i >= columns - numbers) cell.className = 'number';
       if (cells.length === 1) cell.colSpan = columns;
     });
     return row;

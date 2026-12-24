@@ -60,6 +60,7 @@ erDiagram
         TEXT started_at
         TEXT ended_at
         REAL peak_watts
+        REAL limit_watts
     }
 ```
 
@@ -191,6 +192,7 @@ Add a scenario (`cycle`, `normal`, `high` or `empty`) and an interval in seconds
 - **High usage** alert: three consecutive readings of a room above its alert threshold, 1500 W by default. Change it with **Limit** in the room's card on the dashboard. The new limit applies from the next reading and is kept after a restart. The `ALERT_THRESHOLD` environment variable only sets the starting limit when the database is first created.
 - **Left on** alert: three consecutive readings of an empty room above its `empty_watts` (100 W in Room A, 200 W in Room B, where the fridge always runs).
 - Both alerts end at the next normal reading, or at the last reading before an outage.
+- Each alert records the limit it went over, so changing a limit later does not rewrite old alerts.
 
 ## Interfaces
 

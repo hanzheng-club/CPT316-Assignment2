@@ -84,8 +84,8 @@ class BackendTests(unittest.TestCase):
             self.add(watts, i)
         times = [r['recorded_at'] for r in self.history(seconds=10)['readings']]
         self.assertEqual(self.history(seconds=10)['alerts'], [
-            {'kind': 'High usage', 'started_at': times[5], 'ended_at': times[7], 'peak_watts': 2100},
-            {'kind': 'High usage', 'started_at': times[10], 'ended_at': None, 'peak_watts': 1600},
+            {'kind': 'High usage', 'started_at': times[5], 'ended_at': times[7], 'peak_watts': 2100, 'limit_watts': 1500},
+            {'kind': 'High usage', 'started_at': times[10], 'ended_at': None, 'peak_watts': 1600, 'limit_watts': 1500},
         ])
         self.assertEqual(self.history('room-b')['alerts'], [])
 
@@ -121,6 +121,21 @@ class BackendTests(unittest.TestCase):
             self.add(2000, i)
         self.assertEqual(self.history(seconds=2)['alerts'], [])
         self.assertEqual(self.history()['threshold'], 2000)
+
+    def test_alert_keeps_its_limit(self):
+        for i in range(3):
+            self.add(2000, i)
+        server.set_threshold(self.db, 'room-a', 500)
+        self.add(2000, 3)
+        self.assertEqual([a['limit_watts'] for a in self.history(seconds=3)['alerts']], [1500])
+
+    def test_older_database_gains_limit_column(self):
+        self.db.execute('ALTER TABLE alerts DROP COLUMN limit_watts')
+        self.db.execute("INSERT INTO alerts (room_id, kind, started_at, ended_at, peak_watts) "
+                        "VALUES ('room-a', 'High usage', ?, ?, 1600)", (server.to_text(self.now),) * 2)
+        server.initialize(self.db)
+        server.initialize(self.db)  # Starting again must not add it twice.
+        self.assertEqual([a['limit_watts'] for a in self.history()['alerts']], [None])
 
     def test_foreign_keys(self):
         with self.assertRaises(sqlite3.IntegrityError):

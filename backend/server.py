@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     kind TEXT NOT NULL CHECK (kind IN ('High usage', 'Left on')),
     started_at TEXT NOT NULL,
     ended_at TEXT,                -- Empty while the alert is ongoing
-    peak_watts REAL NOT NULL
+    peak_watts REAL NOT NULL,
+    limit_watts REAL              -- The room's limit when the alert started
 );
 CREATE INDEX IF NOT EXISTS alert_room_time ON alerts(room_id, started_at);
 """
@@ -77,10 +78,10 @@ DEVICES = [
     ("b-motion", "room-b", "Motion sensor", "motion"),
 ]
 
-# Each alert kind, and whether one sample of a room matches it.
+# Each alert kind: the room's limit that it uses, and whether one sample exceeds it.
 ALERT_RULES = {
-    "High usage": lambda sample, room: sample["watts"] > room["alert_watts"],
-    "Left on": lambda sample, room: not sample["occupied"] and sample["watts"] > room["empty_watts"],
+    "High usage": ("alert_watts", lambda sample, limit: sample["watts"] > limit),
+    "Left on": ("empty_watts", lambda sample, limit: not sample["occupied"] and sample["watts"] > limit),
 }
 
 
@@ -105,6 +106,9 @@ def connect(path=None):
 def initialize(db, threshold=1500):
     """Create the tables and add the tariffs, rooms and devices. The threshold is for new rooms only."""
     db.executescript(SCHEMA)
+    # Databases made before limits were recorded get the column. Their old alerts stay without one.
+    if "limit_watts" not in [column["name"] for column in db.execute("PRAGMA table_info(alerts)")]:
+        db.execute("ALTER TABLE alerts ADD COLUMN limit_watts REAL")
     db.executemany("INSERT OR IGNORE INTO tariffs VALUES (?, ?, ?, ?, ?, ?)", TARIFFS)
     db.executemany(
         "INSERT OR IGNORE INTO rooms (id, name, tariff_id, empty_watts, alert_watts) VALUES (?, ?, ?, ?, ?)",
@@ -205,19 +209,20 @@ def update_alerts(db, room_id, now):
                    SELECT MAX(r.recorded_at) FROM devices d JOIN readings r ON r.device_id = d.id
                    WHERE d.room_id = alerts.room_id AND r.recorded_at < ?)
                WHERE room_id = ? AND ended_at IS NULL""", (to_text(now), room_id))
-    for kind, matches in ALERT_RULES.items():
+    for kind, (column, matches) in ALERT_RULES.items():
+        limit = room[column]
         ongoing = db.execute(
             "SELECT id FROM alerts WHERE room_id = ? AND kind = ? AND ended_at IS NULL", (room_id, kind)
         ).fetchone()
-        if ongoing and matches(recent[-1], room):
+        if ongoing and matches(recent[-1], limit):
             db.execute("UPDATE alerts SET peak_watts = MAX(peak_watts, ?) WHERE id = ?",
                        (recent[-1]["watts"], ongoing["id"]))
         elif ongoing:
             db.execute("UPDATE alerts SET ended_at = ? WHERE id = ?", (to_text(now), ongoing["id"]))
-        elif len(recent) == ALERT_READINGS and all(matches(sample, room) for sample in recent):
+        elif len(recent) == ALERT_READINGS and all(matches(sample, limit) for sample in recent):
             db.execute(
-                "INSERT INTO alerts (room_id, kind, started_at, peak_watts) VALUES (?, ?, ?, ?)",
-                (room_id, kind, to_text(now), max(sample["watts"] for sample in recent)))
+                "INSERT INTO alerts (room_id, kind, started_at, peak_watts, limit_watts) VALUES (?, ?, ?, ?, ?)",
+                (room_id, kind, to_text(now), max(sample["watts"] for sample in recent), limit))
 
 
 def get_history(db, room_id, minutes=DEFAULT_MINUTES, now=None):
@@ -245,7 +250,7 @@ def get_history(db, room_id, minutes=DEFAULT_MINUTES, now=None):
         appliances.append({"id": device["id"], "name": device["name"],
                            "watts": rows[-1][1] if rows else None, "energy_kwh": energy, "cost": cost})
     alerts = db.execute(
-        """SELECT kind, started_at, ended_at, peak_watts FROM alerts
+        """SELECT kind, started_at, ended_at, peak_watts, limit_watts FROM alerts
            WHERE room_id = ? AND started_at <= ? AND (ended_at IS NULL OR ended_at >= ?)
            ORDER BY started_at, id""", (room_id, to_text(now), to_text(start)))
     totals = [sample["watts"] for sample in samples]
