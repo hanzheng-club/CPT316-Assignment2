@@ -202,7 +202,8 @@
     "z": "monitor",
     "name": "Catch history errors",
     "scope": [
-      "history"
+      "history",
+      "thresholdSave"
     ],
     "uncaught": false,
     "x": 430,
@@ -541,5 +542,77 @@
         "responseFile"
       ]
     ]
+  },
+  {
+    "id": "section5",
+    "type": "comment",
+    "z": "monitor",
+    "name": "Threshold API: browser to Python and back",
+    "info": "",
+    "x": 240,
+    "y": 1120,
+    "wires": []
+  },
+  {
+    "id": "thresholdApi",
+    "type": "http in",
+    "z": "monitor",
+    "name": "Dashboard threshold API",
+    "url": "/api/threshold",
+    "method": "post",
+    "upload": false,
+    "x": 160,
+    "y": 1180,
+    "wires": [
+      [
+        "thresholdCheck"
+      ]
+    ]
+  },
+  {
+    "id": "thresholdCheck",
+    "type": "function",
+    "z": "monitor",
+    "name": "Validate threshold",
+    "func": "const {room, watts} = msg.payload || {};\nif (!['room-a', 'room-b'].includes(room) || !Number.isFinite(watts) || watts <= 0 || watts > 10000) {\n    msg.statusCode = 400;\n    msg.payload = {error: 'Invalid threshold'};\n    return [null, msg];\n}\nmsg.headers = {'Content-Type': 'application/json'};\nmsg.payload = JSON.stringify({room, watts});\nreturn [msg, null];",
+    "outputs": 2,
+    "x": 430,
+    "y": 1180,
+    "wires": [
+      [
+        "thresholdSave"
+      ],
+      [
+        "thresholdResponse"
+      ]
+    ]
+  },
+  {
+    "id": "thresholdSave",
+    "type": "http request",
+    "z": "monitor",
+    "name": "Save threshold via Python",
+    "method": "POST",
+    "ret": "obj",
+    "url": "http://127.0.0.1:8001/threshold",
+    "senderr": true,
+    "x": 700,
+    "y": 1180,
+    "wires": [
+      [
+        "thresholdResponse"
+      ]
+    ]
+  },
+  {
+    "id": "thresholdResponse",
+    "type": "http response",
+    "z": "monitor",
+    "name": "Reply to browser",
+    "statusCode": "",
+    "headers": {},
+    "x": 970,
+    "y": 1180,
+    "wires": []
   }
 ]
