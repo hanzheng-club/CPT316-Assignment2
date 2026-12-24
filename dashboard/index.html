@@ -62,6 +62,19 @@
     </section>
 
     <section class="panel">
+      <h2>Alert threshold</h2>
+      <form id="limit-form">
+        <select id="limit-room" aria-label="Room">
+          <option value="room-a">Room A</option>
+          <option value="room-b">Room B</option>
+        </select>
+        <input id="limit-watts" type="number" min="1" max="10000" required aria-label="Watts"> W
+        <button>Save</button>
+        <span id="limit-result" role="status"></span>
+      </form>
+    </section>
+
+    <section class="panel">
       <h2>Power (W)
         <span class="legend"><i class="key a"></i>Room A <i class="key b"></i>Room B <i class="key limit"></i><span id="threshold">Alert threshold</span></span>
       </h2>
