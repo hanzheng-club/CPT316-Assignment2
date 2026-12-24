@@ -103,7 +103,7 @@ def connect(path=None):
 
 
 def initialize(db, threshold=1500):
-    """Create the tables, add the tariffs, rooms and devices, and apply the threshold."""
+    """Create the tables and add the tariffs, rooms and devices. The threshold is for new rooms only."""
     db.executescript(SCHEMA)
     db.executemany("INSERT OR IGNORE INTO tariffs VALUES (?, ?, ?, ?, ?, ?)", TARIFFS)
     db.executemany(
@@ -111,7 +111,15 @@ def initialize(db, threshold=1500):
         [(*room, threshold) for room in ROOMS],
     )
     db.executemany("INSERT OR IGNORE INTO devices VALUES (?, ?, ?, ?)", DEVICES)
-    db.execute("UPDATE rooms SET alert_watts = ?", (threshold,))
+
+
+def set_threshold(db, room_id, watts):
+    """Change one room's high usage limit."""
+    if type(watts) not in (int, float) or not 0 < watts <= MAX_WATTS:
+        raise ValueError
+    result = db.execute("UPDATE rooms SET alert_watts = ? WHERE id = ?", (watts, room_id))
+    if result.rowcount == 0:
+        raise ValueError  # Unknown room
 
 
 def to_text(time):
@@ -282,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.respond(200, result)
 
     def do_POST(self):
-        if self.path != "/readings":
+        if self.path not in ("/readings", "/threshold"):
             return self.respond(404, {"error": "Unknown route"})
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -292,7 +300,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(message["room"], str):
                 raise ValueError
             with closing(connect()) as db, db:
-                save_readings(db, message["room"], message["readings"])
+                if self.path == "/threshold":
+                    set_threshold(db, message["room"], message["watts"])
+                else:
+                    save_readings(db, message["room"], message["readings"])
         except (KeyError, TypeError, ValueError):
             return self.respond(400, {"error": "Invalid reading"})
         return self.respond(201, {"saved": True})
