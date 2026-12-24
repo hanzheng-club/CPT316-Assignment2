@@ -26,10 +26,20 @@ header {
 }
 h1 { margin: 0 auto 0 0; font-size: 18px; }
 h2 { margin: 0; font-size: 14px; }
-select { margin-left: 6px; padding: 5px 8px; font: inherit; }
-#limit-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-#limit-form select { margin-left: 0; }
-#limit-form :is(input, button) { padding: 5px 8px; font: inherit; }
+select, input, button {
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #c2c2c2;
+  border-radius: 4px;
+}
+button { padding: 0 12px; cursor: pointer; }
+select { margin-left: 6px; }
+.limit-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.limit-form input { width: 90px; }
+.result.bad { color: var(--bad); font-weight: 600; }
 main { max-width: 1200px; margin: 0 auto; padding: 20px 24px; display: grid; gap: 16px; }
 
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
@@ -46,7 +56,7 @@ dd { margin: 0; }
 .key.a { background: var(--room-a); }
 .key.b { background: var(--room-b); }
 .legend { display: flex; align-items: center; }
-.key.limit { width: 16px; height: 0; border-top: 2px dashed var(--muted); }
+.key.limit { width: 16px; height: 2px; background: repeating-linear-gradient(90deg, var(--room-a) 0 4px, var(--room-b) 4px 8px); }
 .legend .b, .legend .limit { margin-left: 16px; }
 
 .block { display: inline-block; width: 12px; height: 12px; margin: 0 8px 0 16px; }
@@ -66,7 +76,8 @@ dd { margin: 0; }
 #chart { display: block; width: 100%; height: 280px; }
 #chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 #chart line { stroke: var(--line); }
-#chart .threshold { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+#chart .threshold { stroke-width: 1.5; stroke-dasharray: 6 6; }
+#chart .threshold.b { stroke-dashoffset: 6; }
 #chart path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 #chart .a { stroke: var(--room-a); }
 #chart .b { stroke: var(--room-b); }

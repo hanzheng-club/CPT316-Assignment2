@@ -64,6 +64,10 @@ function render() {
       energy: kwh(room.energy_kwh), cost: price(room.cost), tariff: room.tariff,
       average: watts(room.average_watts), peak: watts(room.peak_watts), occupied: occupancy(latest),
     });
+    // Show the saved limit, but never overwrite one that is being typed.
+    const form = card.querySelector('.limit-form');
+    const input = form.querySelector('input');
+    if (!form.dataset.edited && input.value !== String(room.threshold)) input.value = room.threshold;
     const ongoing = room.alerts.filter(alert => !alert.ended_at).map(alert => alert.kind);
     const state = card.querySelector('.state');
     if (!fresh) setState(state, 'No recent data');
@@ -148,9 +152,8 @@ function drawChart() {
   const svg = $('#chart');
   const right = svg.clientWidth - margin.right;
   const bottom = svg.clientHeight - margin.bottom;
-  const thresholds = rooms.map(room => room.threshold);
   const step = [100, 200, 500, 800, 1000, 2000, 5000].find(size =>
-    Math.max(...thresholds, ...rooms.map(room => room.peak_watts)) * 1.1 <= size * 5) ?? 5000;
+    Math.max(...rooms.flatMap(room => [room.threshold, room.peak_watts])) * 1.1 <= size * 5) ?? 5000;
   const end = Date.now();
   const span = $('#period').value * 60000;
   const x = time => margin.left + (time - end + span) / span * (right - margin.left);
@@ -166,10 +169,10 @@ function drawChart() {
   for (let time = Math.ceil((end - span) / tick) * tick; time <= end; time += tick) {
     add(svg, 'text', { x: x(time), y: bottom + 18, 'text-anchor': 'middle' }, clock(time).slice(0, 5));
   }
-  for (const limit of thresholds) {
-    add(svg, 'line', { class: 'threshold', x1: margin.left, x2: right, y1: y(limit), y2: y(limit) });
+  // Offset dashes, so both colours stay visible when the two limits are equal.
+  for (const room of rooms) {
+    add(svg, 'line', { class: 'threshold ' + room.key, x1: margin.left, x2: right, y1: y(room.threshold), y2: y(room.threshold) });
   }
-  $('#threshold').textContent = 'Alert threshold: ' + rooms.map(room => room.name + ' ' + watts(room.threshold)).join(', ');
 
   for (const room of rooms) {
     let path = '';
@@ -251,16 +254,31 @@ $('#plot').addEventListener('pointerleave', () => {
 $('#period').addEventListener('change', refresh);
 window.addEventListener('resize', () => { if (rooms.length) { drawChart(); drawOccupancy(); } });
 
-$('#limit-form').addEventListener('submit', async event => {
-  event.preventDefault(); // Do not reload the page.
-  const response = await fetch('/api/threshold', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ room: $('#limit-room').value, watts: Number($('#limit-watts').value) }),
-  }).catch(() => null);
-  $('#limit-result').textContent = response?.ok ? 'Saved' : 'Not saved';
-  refresh();
-});
+for (const room of ROOMS) {
+  const form = $('#' + room.id + ' .limit-form');
+  const input = form.querySelector('input');
+  const result = form.querySelector('.result');
+  let timer;
+  const show = (text, level = '') => {
+    clearTimeout(timer);
+    result.textContent = text;
+    result.className = 'result ' + level;
+  };
+  input.addEventListener('input', () => { form.dataset.edited = 'true'; show(''); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault(); // Do not reload the page.
+    const response = await fetch('/api/threshold', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room: room.id, watts: Number(input.value) }),
+    }).catch(() => null);
+    if (!response?.ok) return show('Not saved', 'bad');
+    delete form.dataset.edited;
+    show('Saved');
+    timer = setTimeout(show, 3000, '');
+    refresh();
+  });
+}
 
 // Node-RED sends a message for each saved reading. Reconnect if it restarts.
 function listen() {
