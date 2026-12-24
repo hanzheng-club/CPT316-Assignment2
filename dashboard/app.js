@@ -148,9 +148,9 @@ function drawChart() {
   const svg = $('#chart');
   const right = svg.clientWidth - margin.right;
   const bottom = svg.clientHeight - margin.bottom;
-  const threshold = rooms[0].threshold;
+  const thresholds = rooms.map(room => room.threshold);
   const step = [100, 200, 500, 800, 1000, 2000, 5000].find(size =>
-    Math.max(threshold, ...rooms.map(room => room.peak_watts)) * 1.1 <= size * 5) ?? 5000;
+    Math.max(...thresholds, ...rooms.map(room => room.peak_watts)) * 1.1 <= size * 5) ?? 5000;
   const end = Date.now();
   const span = $('#period').value * 60000;
   const x = time => margin.left + (time - end + span) / span * (right - margin.left);
@@ -166,8 +166,10 @@ function drawChart() {
   for (let time = Math.ceil((end - span) / tick) * tick; time <= end; time += tick) {
     add(svg, 'text', { x: x(time), y: bottom + 18, 'text-anchor': 'middle' }, clock(time).slice(0, 5));
   }
-  add(svg, 'line', { class: 'threshold', x1: margin.left, x2: right, y1: y(threshold), y2: y(threshold) });
-  $('#threshold').textContent = 'Alert threshold ' + watts(threshold);
+  for (const limit of thresholds) {
+    add(svg, 'line', { class: 'threshold', x1: margin.left, x2: right, y1: y(limit), y2: y(limit) });
+  }
+  $('#threshold').textContent = 'Alert threshold: ' + rooms.map(room => room.name + ' ' + watts(room.threshold)).join(', ');
 
   for (const room of rooms) {
     let path = '';
@@ -248,6 +250,17 @@ $('#plot').addEventListener('pointerleave', () => {
 });
 $('#period').addEventListener('change', refresh);
 window.addEventListener('resize', () => { if (rooms.length) { drawChart(); drawOccupancy(); } });
+
+$('#limit-form').addEventListener('submit', async event => {
+  event.preventDefault(); // Do not reload the page.
+  const response = await fetch('/api/threshold', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room: $('#limit-room').value, watts: Number($('#limit-watts').value) }),
+  }).catch(() => null);
+  $('#limit-result').textContent = response?.ok ? 'Saved' : 'Not saved';
+  refresh();
+});
 
 // Node-RED sends a message for each saved reading. Reconnect if it restarts.
 function listen() {
