@@ -60,6 +60,7 @@ erDiagram
         TEXT started_at
         TEXT ended_at
         REAL peak_watts
+        REAL limit_watts
     }
 ```
 
@@ -188,9 +189,10 @@ Add a scenario (`cycle`, `normal`, `high` or `empty`) and an interval in seconds
 
 - **Energy** uses the trapezoidal rule for each appliance: average power of two neighbouring readings × seconds between them, summed and divided by 3,600,000 to give kWh. Gaps over 15 seconds are treated as outages and add nothing.
 - **Cost** is the energy between two readings × the rate at that time. Room A uses the TNB Time of Use tariff (RM 0.2852 per kWh from 2 pm to 10 pm on weekdays, otherwise RM 0.2443) and Room B the General tariff (RM 0.2703). These are the [TNB domestic](https://www.tnb.com.my/residential/pricing-tariffs) energy charges from July 2025 for up to 1,500 kWh a month. Capacity, network and retail charges are left out, and public holidays count as normal days.
-- **High usage** alert: three consecutive readings of a room above its alert threshold, 1500 W by default. Change it for each room under **Alert threshold** on the dashboard. The new limit applies from the next reading and is kept after a restart. The `ALERT_THRESHOLD` environment variable only sets the starting limit when the database is first created.
+- **High usage** alert: three consecutive readings of a room above its alert threshold, 1500 W by default. Change it with **Limit** in the room's card on the dashboard. The new limit applies from the next reading and is kept after a restart. The `ALERT_THRESHOLD` environment variable only sets the starting limit when the database is first created.
 - **Left on** alert: three consecutive readings of an empty room above its `empty_watts` (100 W in Room A, 200 W in Room B, where the fridge always runs).
 - Both alerts end at the next normal reading, or at the last reading before an outage.
+- Each alert records the limit it went over, so changing a limit later does not rewrite old alerts.
 
 ## Interfaces
 

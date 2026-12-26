@@ -46,6 +46,11 @@
           <div><dt>Peak</dt><dd data-field="peak">–</dd></div>
           <div><dt>Occupancy</dt><dd data-field="occupied">–</dd></div>
         </dl>
+        <form class="limit-form">
+          Limit <input type="number" min="1" max="10000" required aria-label="Room A limit in watts"> W
+          <button>Save</button>
+          <span class="result" role="status"></span>
+        </form>
       </article>
       <article id="room-b">
         <h2><i class="key b"></i>Room B <span class="state" role="status"></span></h2>
@@ -58,25 +63,17 @@
           <div><dt>Peak</dt><dd data-field="peak">–</dd></div>
           <div><dt>Occupancy</dt><dd data-field="occupied">–</dd></div>
         </dl>
+        <form class="limit-form">
+          Limit <input type="number" min="1" max="10000" required aria-label="Room B limit in watts"> W
+          <button>Save</button>
+          <span class="result" role="status"></span>
+        </form>
       </article>
     </section>
 
     <section class="panel">
-      <h2>Alert threshold</h2>
-      <form id="limit-form">
-        <select id="limit-room" aria-label="Room">
-          <option value="room-a">Room A</option>
-          <option value="room-b">Room B</option>
-        </select>
-        <input id="limit-watts" type="number" min="1" max="10000" required aria-label="Watts"> W
-        <button>Save</button>
-        <span id="limit-result" role="status"></span>
-      </form>
-    </section>
-
-    <section class="panel">
       <h2>Power (W)
-        <span class="legend"><i class="key a"></i>Room A <i class="key b"></i>Room B <i class="key limit"></i><span id="threshold">Alert threshold</span></span>
+        <span class="legend"><i class="key a"></i>Room A <i class="key b"></i>Room B <i class="key limit"></i>Alert threshold</span>
       </h2>
       <div id="plot">
         <svg id="chart" role="img" aria-label="Power history for both rooms"></svg>
@@ -103,7 +100,7 @@
       <section class="panel">
         <h2>Alerts</h2>
         <table>
-          <thead><tr><th>Room</th><th>Type</th><th>Started</th><th>Duration</th><th class="number">Peak</th></tr></thead>
+          <thead><tr><th>Room</th><th>Type</th><th>Started</th><th>Duration</th><th class="number">Limit</th><th class="number">Peak</th></tr></thead>
           <tbody id="alerts"></tbody>
         </table>
       </section>
